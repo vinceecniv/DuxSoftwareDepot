@@ -691,7 +691,6 @@
     "bug fix": "исправление ошибок",
     "by relevance": "по значимости",
     "checked on this system": "проверено на этой системе",
-    "collecting notes…": "сбор заметок…",
     "critical": "критическая",
     "done": "готово",
     "download": "загрузка",
@@ -779,8 +778,6 @@
     "The distribution marks it as a security update, rated %1.": "Дистрибутив отмечает это как обновление безопасности, уровень %1.",
     "The last run updated %1 packages in %2 projects, %3.": "Последний запуск обновил пакеты: %1 в проектах: %2, %3.",
     "The new kernel is used after a restart.": "Новое ядро используется после перезагрузки.",
-    "The packager writes:": "Сопровождающий пакета пишет:",
-    "The project writes:": "Проект пишет:",
     "Update for %1, which you opened %2×": "Обновление для %1, открыто вами %2×",
     "Updating %1 packages in %2 projects.": "Обновление пакетов: %1 в проектах: %2.",
     "You have not opened it via the launcher.": "Вы не открывали это из лаунчера.",
@@ -788,6 +785,5 @@
     "New build of %1, your desktop: %2 commits": "Новая сборка %1, ваш рабочий стол: коммитов: %2",
     "New kernel: %1": "Новое ядро: %1",
     "No sizes known yet": "Размеры пока неизвестны",
-    "One commit since the previous build.": "Один коммит с предыдущей сборки.",
-    "The commits say:": "В коммитах сказано:"
+    "One commit since the previous build.": "Один коммит с предыдущей сборки."
 }

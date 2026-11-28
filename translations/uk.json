@@ -691,7 +691,6 @@
     "bug fix": "виправлення помилок",
     "by relevance": "за значущістю",
     "checked on this system": "перевірено на цій системі",
-    "collecting notes…": "збирання нотаток…",
     "critical": "критична",
     "done": "готово",
     "download": "завантаження",
@@ -779,8 +778,6 @@
     "The distribution marks it as a security update, rated %1.": "Дистрибутив позначає це як оновлення безпеки, рівень %1.",
     "The last run updated %1 packages in %2 projects, %3.": "Останній запуск оновив пакунки: %1 у проєктах: %2, %3.",
     "The new kernel is used after a restart.": "Нове ядро використовується після перезавантаження.",
-    "The packager writes:": "Супровідник пакунка пише:",
-    "The project writes:": "Проєкт пише:",
     "Update for %1, which you opened %2×": "Оновлення для %1, відкрито вами %2×",
     "Updating %1 packages in %2 projects.": "Оновлення пакунків: %1 у проєктах: %2.",
     "You have not opened it via the launcher.": "Ви не відкривали це з лаунчера.",
@@ -788,6 +785,5 @@
     "New build of %1, your desktop: %2 commits": "Нова збірка %1, ваш робочий стіл: комітів: %2",
     "New kernel: %1": "Нове ядро: %1",
     "No sizes known yet": "Розміри поки невідомі",
-    "One commit since the previous build.": "Один коміт від попередньої збірки.",
-    "The commits say:": "У комітах сказано:"
+    "One commit since the previous build.": "Один коміт від попередньої збірки."
 }

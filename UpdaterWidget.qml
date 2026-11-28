@@ -1383,8 +1383,14 @@ PluginComponent {
     }
 
     function _refreshAdvisories() {
-        if (!Backend.hasAdvisories || advisoryProcess.running)
+        if (!Backend.hasAdvisories)
             return;
+        // The list changed while the last one was being read: read again
+        // when that is done, or its answer is for the old list
+        if (advisoryProcess.running) {
+            advisoryProcess.again = true;
+            return;
+        }
         const names = [];
         for (const pkg of pendingUpdates) {
             if (pkg.repo !== "flatpak" && pkg.repo !== "firmware" && pkg.repo !== "appimage")
@@ -1400,6 +1406,13 @@ PluginComponent {
 
     Process {
         id: advisoryProcess
+        property bool again: false
+        onRunningChanged: {
+            if (!running && again) {
+                again = false;
+                root._refreshAdvisories();
+            }
+        }
 
         stdout: SplitParser {
             onRead: line => {
@@ -1687,6 +1700,8 @@ PluginComponent {
     }
     property var editionArchive: []
     property bool editionBusy: false
+    // The edition step under way after a run (build, resume, after, notes)
+    readonly property string editionStep: editionProcess.running ? editionProcess._step.trim().split(" ")[0] : ""
     // Notes from the projects themselves (GitHub). On unless switched off.
     readonly property bool fetchReleaseNotes: pluginData.fetchReleaseNotes !== false
     property var _editionSteps: []
@@ -1777,7 +1792,88 @@ PluginComponent {
     // Not saved; rebuilt when the list changes.
     property var pendingEdition: null
     // The projects' notes are still being fetched for what is on screen
+    // The reading of what is pending is being (re)built: the list changed
+    // and the preview has not answered yet
+    readonly property bool pendingEditionBusy: pendingDebounce.running || editionPendingProcess.running
     readonly property bool editionNotesLoading: root.fetchReleaseNotes && (editionPendingProcess.running || editionPreviewProcess.running)
+
+    // How far the projects' notes are: edition.py asks them at the same
+    // time and says on stderr which stories it asks for and what each got,
+    // one line each. `ids` are the
+    // stories still waiting for theirs; what came in is put on screen at
+    // once, not when the last one is in.
+    property var notesProgress: ({
+            "active": false,
+            "ids": [],
+            "done": 0,
+            "total": 0,
+            "busy": []
+        })
+
+    function _notesStart(which) {
+        notesProgress = {
+            "active": true,
+            "which": which,
+            "ids": [],
+            "done": 0,
+            "total": 0,
+            "busy": []
+        };
+    }
+
+    function _notesEnd() {
+        if (notesProgress.active)
+            notesProgress = {
+                "active": false,
+                "ids": [],
+                "done": 0,
+                "total": 0,
+                "busy": []
+            };
+    }
+
+    function _notesLine(line, which) {
+        let msg;
+        try {
+            msg = JSON.parse(line);
+        } catch (e) {
+            return;
+        }
+        if (!msg || !msg.notes)
+            return;
+        const p = Object.assign({}, notesProgress, {
+            "active": true,
+            "which": which
+        });
+        if (msg.notes === "start") {
+            p.started = true;
+            p.ids = msg.ids || [];
+            p.total = p.ids.length;
+            p.done = 0;
+            p.busy = [];
+        } else if (msg.notes === "fetching") {
+            // Several at once: each is asked for while the others are
+            p.busy = (p.busy || []).filter(id => id !== msg.id).concat([msg.id || ""]);
+            p.total = msg.total || p.total;
+        } else if (msg.notes === "got") {
+            p.done = msg.done || p.done;
+            p.total = msg.total || p.total;
+            p.busy = (p.busy || []).filter(id => id !== msg.id);
+            p.ids = (p.ids || []).filter(id => id !== msg.id);
+            const ed = which === "pending" ? pendingEdition : (which === "preview" ? previewEdition : latestEdition);
+            if (ed && ed.stories && msg.story && (msg.story.notes || []).length > 0) {
+                const copy = Object.assign({}, ed);
+                copy.stories = ed.stories.map(st => st.id === msg.id ? Object.assign({}, st, msg.story) : st);
+                if (which === "pending")
+                    pendingEdition = copy;
+                else if (which === "preview")
+                    previewEdition = copy;
+                else
+                    latestEdition = copy;
+            }
+        }
+        notesProgress = p;
+    }
 
     function _pendingPayload() {
         const items = [];
@@ -1801,6 +1897,33 @@ PluginComponent {
                 t: {}
             });
         }
+        // The rest of what the count above counts and a run installs: each
+        // its own project, keyed as the run keys it, so the reading before
+        // the run lists what the run will do and not only the packages
+        const other = (repo, key, name, label, from, to, bytes) => items.push({
+                key: repo === "dmsplugin" ? "plugin/" + key : repo + "/" + key,
+                name: name,
+                base: "",
+                label: label || name,
+                repo: repo,
+                from: from || "",
+                to: to || "",
+                status: "",
+                error: "",
+                bytes: bytes || 0,
+                t: {}
+            });
+        for (const ai of appimageUpdates || [])
+            other("appimage", ai.id, ai.id, ai.name, ai.current, ai.latest, ai.size);
+        for (const s of snapUpdates || [])
+            other("snap", s.name, s.name, s.displayName, s.fromVersion, s.toVersion, s.size);
+        for (const b of brewUpdates || [])
+            other("brew", b.name, b.name, b.displayName, b.fromVersion, b.toVersion, 0);
+        for (const pl of pluginUpdates || [])
+            other("dmsplugin", pl.name, pl.name, pl.displayName, pl.fromVersion, pl.toVersion, 0);
+        if (includeFirmware)
+            for (const fw of firmware.updates || [])
+                other("firmware", fw.name, fw.name, fw.name, fw.current, fw.next, 0);
         if (items.length === 0)
             return "";
         const advisories = {};
@@ -1851,6 +1974,25 @@ PluginComponent {
         function onUpdateSizesChanged() {
             pendingDebounce.restart();
         }
+        function onAppimageUpdatesChanged() {
+            pendingDebounce.restart();
+        }
+        function onSnapUpdatesChanged() {
+            pendingDebounce.restart();
+        }
+        function onBrewUpdatesChanged() {
+            pendingDebounce.restart();
+        }
+        function onPluginUpdatesChanged() {
+            pendingDebounce.restart();
+        }
+    }
+    Connections {
+        target: firmware
+        function onUpdatesChanged() {
+            if (root.includeFirmware)
+                pendingDebounce.restart();
+        }
     }
 
     // Two passes: what the machine knows, at once; then, unless switched
@@ -1867,9 +2009,15 @@ PluginComponent {
             onStreamFinished: {
                 try {
                     const ed = JSON.parse(text || "null");
-                    if (ed && ed.stories)
+                    if (ed && ed.stories) {
+                        // A rebuild (the advisories or the sizes came in)
+                        // keeps the notes already on screen for the same
+                        // versions, rather than taking them away and
+                        // fetching them again
+                        if (root.pendingEdition)
+                            root._keepNotes(ed, root.pendingEdition);
                         root.pendingEdition = ed;
-                    else if (!editionPendingProcess._withNotes)
+                    } else if (!editionPendingProcess._withNotes)
                         root.pendingEdition = null;
                 } catch (e) {
                     if (!editionPendingProcess._withNotes)
@@ -1877,8 +2025,20 @@ PluginComponent {
                 }
             }
         }
-        onStarted: editionPendingProcess.write(editionPendingProcess._input + "\n")
+        stderr: SplitParser {
+            onRead: data => {
+                if (editionPendingProcess._withNotes)
+                    root._notesLine(data, "pending");
+            }
+        }
+        onStarted: {
+            if (_withNotes)
+                root._notesStart("pending");
+            editionPendingProcess.write(editionPendingProcess._input + "\n");
+        }
         onExited: {
+            if (_withNotes)
+                root._notesEnd();
             if (!_withNotes && root.fetchReleaseNotes && root.pendingEdition) {
                 _withNotes = true;
                 running = true;
@@ -1960,7 +2120,7 @@ PluginComponent {
             const old = byId[st.id];
             if (!old || (st.notes || []).length > 0 || (old.notes || []).length === 0 || old.to !== st.to)
                 continue;
-            for (const k of ["notes", "noteLinks", "notesFrom", "notesUrl", "notesDate"])
+            for (const k of ["notes", "noteLinks", "notesFrom", "notesUrl", "notesDate", "notesMore", "noteCves"])
                 if (old[k] !== undefined)
                     st[k] = old[k];
         }
@@ -2003,6 +2163,10 @@ PluginComponent {
                         root._keepNotes(ed, root.previewEdition);
                     if (ed && ed.stories)
                         root.latestEdition = ed;
+                    // The checks and notes after a resume are for that
+                    // edition by its date, not for whatever is newest
+                    if (ed && ed.stories && editionProcess._step.trim() === "resume")
+                        root._editionSteps = root._editionSteps.map(st => st[1] === "latest" ? [st[0], String(ed.ts)] : st);
                     // The newest run, built from the log because it left no
                     // edition: the checks and notes a run gets are still owed
                     if (ed && ed.stories && editionProcess._step === "show latest" && ed.after === null && !ed.replay && root._editionSteps.length === 0) {
@@ -2016,11 +2180,23 @@ PluginComponent {
                 }
             }
         }
+        stderr: SplitParser {
+            onRead: data => {
+                if (editionProcess._step.startsWith("notes"))
+                    root._notesLine(data, "latest");
+            }
+        }
         onStarted: {
+            if (editionProcess._step.startsWith("notes"))
+                root._notesStart("latest");
             if (editionProcess._writeInput)
                 editionProcess.write(root._editionInput + "\n");
         }
-        onExited: Qt.callLater(root._nextEditionStep)
+        onExited: {
+            if (editionProcess._step.startsWith("notes"))
+                root._notesEnd();
+            Qt.callLater(root._nextEditionStep);
+        }
     }
 
     Process {
@@ -2055,8 +2231,20 @@ PluginComponent {
                 }
             }
         }
-        onStarted: editionPreviewProcess.write(editionPreviewProcess._input + "\n")
+        stderr: SplitParser {
+            onRead: data => {
+                if (editionPreviewProcess._withNotes)
+                    root._notesLine(data, "preview");
+            }
+        }
+        onStarted: {
+            if (_withNotes)
+                root._notesStart("preview");
+            editionPreviewProcess.write(editionPreviewProcess._input + "\n");
+        }
         onExited: {
+            if (_withNotes)
+                root._notesEnd();
             // The notes the pending view already fetched are in the cache,
             // so this pass is quick when the run follows that view
             if (!_withNotes && root.fetchReleaseNotes && root.previewEdition && engine.running) {
@@ -2403,6 +2591,25 @@ PluginComponent {
                 + " phase=" + engine.phase
                 + " root=" + Backend.recordingsRoot
                 + " | " + Backend.simDebug();
+        }
+
+        // What is pending, as the list and as the dashboard's reading of it:
+        // when the two disagree on a count, this says which rows went where
+        function pending(): string {
+            return JSON.stringify({
+                updates: root.pendingUpdates.map(p => (p.repo || "") + " " + (p.name || "") + " " + (p.fromVersion || "") + " -> " + (p.toVersion || "")),
+                other: {
+                    appimageRaw: (root._appimageFound || []).map(u => u.id + " " + u.current + "->" + u.latest),
+                    checking: SystemUpdateService.isChecking,
+                    count: root.effectiveCount,
+                    firmware: root.includeFirmware ? (firmware.updates || []).length : 0,
+                    appimage: (root.appimageUpdates || []).map(u => JSON.stringify(u).slice(0, 300)),
+                    plugin: (root.pluginUpdates || []).map(u => JSON.stringify(u).slice(0, 300)),
+                    brew: (root.brewUpdates || []).length,
+                    snap: (root.snapUpdates || []).length
+                },
+                stories: ((root.pendingEdition && root.pendingEdition.stories) || []).map(st => st.id + ": " + (st.packages || []).join(",") + " notes=" + (st.notes || []).length)
+            });
         }
 
         // Scroll a list down at a fixed speed and time every frame:

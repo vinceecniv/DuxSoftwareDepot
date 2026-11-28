@@ -691,7 +691,6 @@
     "bug fix": "버그 수정",
     "by relevance": "관련도순",
     "checked on this system": "이 시스템에서 확인함",
-    "collecting notes…": "노트 수집 중…",
     "critical": "심각",
     "done": "완료",
     "download": "다운로드",
@@ -779,8 +778,6 @@
     "The distribution marks it as a security update, rated %1.": "배포판이 보안 업데이트로 표시했습니다, 심각도 %1.",
     "The last run updated %1 packages in %2 projects, %3.": "지난 회차에서 프로젝트 %2개의 패키지 %1개를 업데이트했습니다, %3.",
     "The new kernel is used after a restart.": "새 커널은 재시작 후에 사용됩니다.",
-    "The packager writes:": "패키저의 말:",
-    "The project writes:": "프로젝트의 말:",
     "Update for %1, which you opened %2×": "%1 업데이트, %2× 실행함",
     "Updating %1 packages in %2 projects.": "프로젝트 %2개의 패키지 %1개 업데이트 중.",
     "You have not opened it via the launcher.": "런처에서 연 적이 없습니다.",
@@ -788,6 +785,5 @@
     "New build of %1, your desktop: %2 commits": "%1 새 빌드, 데스크톱: 커밋 %2개",
     "New kernel: %1": "새 커널: %1",
     "No sizes known yet": "아직 크기 정보 없음",
-    "One commit since the previous build.": "이전 빌드 이후 커밋 1개.",
-    "The commits say:": "커밋 내용:"
+    "One commit since the previous build.": "이전 빌드 이후 커밋 1개."
 }

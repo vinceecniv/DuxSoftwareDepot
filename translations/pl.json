@@ -691,7 +691,6 @@
     "bug fix": "poprawka błędu",
     "by relevance": "według istotności",
     "checked on this system": "sprawdzono w tym systemie",
-    "collecting notes…": "zbieranie informacji…",
     "critical": "krytyczna",
     "done": "gotowe",
     "download": "pobieranie",
@@ -779,8 +778,6 @@
     "The distribution marks it as a security update, rated %1.": "Dystrybucja oznacza to jako aktualizację bezpieczeństwa, waga %1.",
     "The last run updated %1 packages in %2 projects, %3.": "Ostatni przebieg zaktualizował pakiety: %1 w projektach: %2, %3.",
     "The new kernel is used after a restart.": "Nowe jądro jest używane po ponownym uruchomieniu.",
-    "The packager writes:": "Opiekun pakietu pisze:",
-    "The project writes:": "Projekt pisze:",
     "Update for %1, which you opened %2×": "Aktualizacja dla %1, otwartego %2×",
     "Updating %1 packages in %2 projects.": "Aktualizowanie pakietów: %1 w projektach: %2.",
     "You have not opened it via the launcher.": "Nie otwierano tego z launchera.",
@@ -788,6 +785,5 @@
     "New build of %1, your desktop: %2 commits": "Nowa kompilacja %1, twój pulpit: commity: %2",
     "New kernel: %1": "Nowe jądro: %1",
     "No sizes known yet": "Rozmiary jeszcze nieznane",
-    "One commit since the previous build.": "Jeden commit od poprzedniej kompilacji.",
-    "The commits say:": "Commity mówią:"
+    "One commit since the previous build.": "Jeden commit od poprzedniej kompilacji."
 }

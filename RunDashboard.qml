@@ -55,6 +55,20 @@ Item {
             return false;
         return engine.phase !== "idle" || pendingCount === 0;
     }
+    // After a run and at rest the left column holds one short card (the
+    // system, the timeline) beside security and "After this run": the
+    // latter moves left when that side is the shorter one, which always
+    // brings the two columns closer. Not before or during a run, whose
+    // layouts are made for their own cards.
+    readonly property real leftCardH: systemPanel.visible ? systemPanel.implicitHeight : (timelinePanel.visible ? timelinePanel.implicitHeight : -1)
+    // Security as it is at five rows, its header included: what it is
+    // weighed at, before it grows into the room beside it
+    readonly property real secBaseH: secFlick.baseH + 56
+    readonly property bool afterLeft: {
+        if (pending || live || !grid.wide || !secPanel.visible)
+            return false;
+        return leftCardH >= 0 && leftCardH < secBaseH;
+    }
     readonly property bool resting: !live && !reviewing && !settling && engine !== null && engine.phase === "idle" && pendingCount === 0
     readonly property bool checking: SystemUpdateService.isChecking === true
     // A check while nothing runs: the ring shows how far it is, as it does
@@ -65,6 +79,10 @@ Item {
     // The ring is also a button: before a run it starts one, at rest it
     // starts a check — what the overview's logo did
     readonly property string ringAction: live || checking || reviewing ? "" : (pending ? "update" : (resting ? "check" : ""))
+    // Updates found, their reading not built yet: the seconds between a
+    // check's answer and the preview of it. Neither the last run (that is
+    // not what waits) nor the pending view (there is nothing to show yet)
+    readonly property bool preparing: !live && !reviewing && !settling && engine !== null && engine.phase === "idle" && pendingCount > 0 && widgetRoot !== null && !widgetRoot.pendingEdition
     readonly property bool pending: !live && !reviewing && engine !== null && engine.phase === "idle" && pendingCount > 0 && widgetRoot !== null && !!widgetRoot.pendingEdition
     // The edition on screen: the one the widget built at the end of a run;
     // while a run goes, the preview built at its start; before one, the
@@ -80,6 +98,8 @@ Item {
             return widgetRoot.previewEdition;
         if (pending)
             return widgetRoot.pendingEdition || null;
+        if (preparing)
+            return null;
         return widgetRoot.latestEdition || null;
     }
     // The edition's stories, with the user's favourites marked and lifted:
@@ -177,8 +197,84 @@ Item {
     onFeedStoriesChanged: _syncIds()
     onShortSubsChanged: _syncIds()
 
-    // The notes are still on their way
-    readonly property bool notesLoading: (pending || live) && widgetRoot !== null && widgetRoot.editionNotesLoading === true
+    // The notes are still on their way: edition.py says, story by story,
+    // which it asks the projects for (widgetRoot.notesProgress)
+    readonly property var notesProgress: widgetRoot && widgetRoot.notesProgress ? widgetRoot.notesProgress : ({})
+    readonly property bool notesMine: {
+        const np = notesProgress;
+        if (!np.active)
+            return false;
+        if (np.which === "pending")
+            return pending;
+        if (np.which === "preview")
+            return live || settling;
+        return !pending && !live && !preparing && !settling;
+    }
+    readonly property bool notesLoading: notesMine || (pending && widgetRoot !== null && widgetRoot.editionNotesLoading === true && !notesProgress.started)
+    // For one story: "fetching" while asked for, "queued" while it waits
+    // its turn, "" otherwise (its notes are in, or none are asked for)
+    function notesWait(st) {
+        if (!notesMine || !st || !st.id)
+            return notesLoading && !notesProgress.started ? "queued" : "";
+        if ((notesProgress.busy || []).indexOf(st.id) >= 0)
+            return "fetching";
+        return (notesProgress.ids || []).indexOf(st.id) >= 0 ? "queued" : "";
+    }
+    function notesWaitText(st) {
+        switch (notesWait(st)) {
+        case "fetching":
+            return Tr.t("fetching notes from the project…");
+        case "queued":
+            return Tr.t("notes on their way…");
+        }
+        return "";
+    }
+    // What is being worked on behind the page, for the strip in the band:
+    // the reading of the updates, the notes, the write-up after a run.
+    // fraction -1: how far is not known.
+    readonly property var work: {
+        if (!widgetRoot || reviewing)
+            return null;
+        if (preparing && widgetRoot.pendingEditionBusy)
+            return {
+                text: Tr.t("Reading the %1 updates: what they are, where they come from, what they fix…").arg(pendingCount),
+                fraction: -1
+            };
+        if (notesMine) {
+            const np = notesProgress;
+            if (!np.started)
+                return {
+                    text: Tr.t("Getting ready to fetch the projects' release notes…"),
+                    fraction: -1
+                };
+            if (np.total > 0) {
+                // The ones still waiting on their project, by name: a few,
+                // then how many more
+                const names = (np.busy || []).map(id => (storyById(id) || {}).name || "").filter(x => x);
+                const named = names.length > 3 ? Tr.t("%1 and %2 more").arg(names.slice(0, 3).join(", ")).arg(names.length - 3) : names.join(", ");
+                return {
+                    text: named ? Tr.t("Release notes from the projects · %1 of %2 · waiting on %3…").arg(np.done).arg(np.total).arg(named) : Tr.t("Release notes from the projects · %1 of %2…").arg(np.done).arg(np.total),
+                    fraction: np.done / np.total
+                };
+            }
+        }
+        if (!live && !pending && !preparing) {
+            switch (widgetRoot.editionStep) {
+            case "build":
+            case "resume":
+                return {
+                    text: Tr.t("Writing up the run…"),
+                    fraction: -1
+                };
+            case "after":
+                return {
+                    text: Tr.t("Checking what still needs a restart…"),
+                    fraction: -1
+                };
+            }
+        }
+        return null;
+    }
 
     // ── Entrances ──
     // Each card fades in and rises a little, later the further down and to
@@ -188,7 +284,7 @@ Item {
     readonly property bool motion: Ui.busyMotion
     property int wave: 0
     property double waveAt: 0
-    readonly property string phaseKey: live ? "live" : (pending ? "pending" : (resting ? "rest" : "last"))
+    readonly property string phaseKey: live ? "live" : (pending || preparing ? "pending" : (resting ? "rest" : "last"))
     readonly property string storyKey: stories.map(st => st.id + "@" + st.to).join(",")
     onPhaseKeyChanged: waveTimer.restart()
     onStoryKeyChanged: waveTimer.restart()
@@ -357,6 +453,14 @@ Item {
     readonly property real rateStep: live || settling ? (engine.runRateStep || 0.5) : (edition ? (edition.rateStep || 0.5) : 0.5)
     readonly property var phaseLog: live || settling ? (engine.runPhaseLog || []) : (edition ? (edition.phases || []) : [])
     readonly property var afterChecks: (!live && edition && edition.after) ? (edition.after.checks || []) : []
+    // The kernel's story when it has its own card, which then holds its
+    // notes: at rest only while it still waits for a restart
+    readonly property var kernelStory: {
+        const st = stories.find(x => (x.facts || {}).role === "kernel") || null;
+        if (!st || (resting && !afterChecks.some(c => c.kind === "reboot" && c.needed === true)))
+            return null;
+        return st;
+    }
     property var dismissed: ({})
     property string selected: stories.length > 0 ? stories[0].id : ""
 
@@ -615,7 +719,7 @@ Item {
         // One form for security: the severity here, the count in the sentence
         if (cvesOf(st) >= 0) {
             const sev = f.advisory && f.advisory.severity ? severityLabel(f.advisory.severity) : "";
-            out.push({ text: Tr.t("security") + (sev ? " · " + sev : ""), tone: "error" });
+            out.push({ text: Tr.t("security") + (sev ? " · " + sev : ""), tone: "error", sev: f.advisory ? f.advisory.severity || "" : "" });
         }
         if (f.role === "kernel")
             out.push({ text: Tr.t("kernel"), tone: "system" });
@@ -695,18 +799,6 @@ Item {
     }
 
     // Who wrote the notes below a story
-    function notesBy(st) {
-        switch (st.notesFrom) {
-        case "appstream":
-        case "release":
-            return Tr.t("The project writes:");
-        case "commits":
-            return Tr.t("The commits say:");
-        case "changelog":
-            return Tr.t("The packager writes:");
-        }
-        return "";
-    }
     // The whole run in one or two sentences
     function deck() {
         if (!edition)
@@ -999,6 +1091,8 @@ Item {
         }
         if (resting)
             return restLine();
+        if (preparing)
+            return widgetRoot.pendingEditionBusy ? Tr.t("Reading the updates…") : (pendingCount === 1 ? Tr.t("1 update is ready.") : Tr.t("%1 updates are ready.").arg(pendingCount));
         if (!edition)
             return "";
         const failedNames = stories.filter(st => storyState(st) === "error").map(st => st.name);
@@ -1019,10 +1113,48 @@ Item {
         }
         return sev;
     }
+    // Four steps, each its own colour and sign: red for critical, between
+    // red and amber for important, amber for moderate, quiet for low
+    function severityRank(sev) {
+        return ({ critical: 4, important: 3, high: 3, moderate: 2, medium: 2, low: 1 })[sev] || 0;
+    }
+    function mixColor(a, b, t) {
+        return Qt.rgba(a.r * (1 - t) + b.r * t, a.g * (1 - t) + b.g * t, a.b * (1 - t) + b.b * t, 1);
+    }
+    // The theme's own red, made full and clear: the one colour on the page
+    // that has to stand out, whatever the theme makes of its error tone
+    readonly property color criticalRed: Qt.hsla(Theme.error.hslHue >= 0 ? Theme.error.hslHue : 0, Math.max(0.78, Theme.error.hslSaturation), Theme.isLightMode ? 0.48 : 0.58, 1)
     function severityColor(sev) {
-        if (sev === "critical" || sev === "important" || sev === "high")
-            return Ui.failColor;
+        switch (severityRank(sev)) {
+        case 4:
+            return criticalRed;
+        case 3:
+            return mixColor(criticalRed, Theme.warning, 0.55);
+        case 2:
+            return Theme.warning;
+        case 1:
+            return Theme.surfaceVariantText;
+        }
         return Theme.warning;
+    }
+    // The same, as text: deeper on a light theme, where the fill colours
+    // are too pale to read
+    function severityInk(sev) {
+        const c = severityColor(sev);
+        return Theme.isLightMode ? Qt.darker(c, 1.45) : c;
+    }
+    function severityIcon(sev) {
+        switch (severityRank(sev)) {
+        case 4:
+            return "release_alert";
+        case 3:
+            return "warning";
+        case 2:
+            return "priority_high";
+        case 1:
+            return "info";
+        }
+        return "priority_high";
     }
 
     // Chart colours, all from the theme: the accent for downloading; for
@@ -1094,7 +1226,10 @@ Item {
     // has said: the download after cache and deltas, the room on disk,
     // dependencies, removals. The figure above, without it, is a bound.
     readonly property var plan: engine && engine.previewPlan ? engine.previewPlan : null
-    readonly property string downloadText: plan ? bytes(plan.downloadBytes) : (widgetRoot && widgetRoot.updateSizeText ? widgetRoot.updateSizeText : "–")
+    // The resolver speaks for the system packages only: an AppImage or a
+    // snap with a known size comes on top of its figure
+    readonly property real otherBytes: stories.reduce((n, st) => n + ((st.facts || {}).kind !== "system" && (st.facts || {}).kind !== "" && (st.facts || {}).kind !== undefined ? storyBytes(st) : 0), 0)
+    readonly property string downloadText: plan ? bytes(plan.downloadBytes + otherBytes) : (widgetRoot && widgetRoot.updateSizeText ? widgetRoot.updateSizeText : "–")
     readonly property real estimateSeconds: widgetRoot && typeof widgetRoot.estimateRunSeconds === "function" ? widgetRoot.estimateRunSeconds(plan ? plan.total : pendingCount) : -1
     // Room on disk, beside the download it comes with
     function diskText() {
@@ -1144,7 +1279,7 @@ Item {
             Panel {
                 Layout.columnSpan: grid.wide ? 2 : 1
                 Layout.preferredWidth: grid.width
-                title: dash.live ? Tr.t("Update run · live") : (dash.reviewing ? Tr.t("Update run") : (dash.pending ? Tr.t("Ready to install") : (dash.resting ? Tr.t("Status") : Tr.t("Last update run"))))
+                title: dash.live ? Tr.t("Update run · live") : (dash.reviewing ? Tr.t("Update run") : (dash.pending || dash.preparing ? Tr.t("Ready to install") : (dash.resting ? Tr.t("Status") : Tr.t("Last update run"))))
                 note: dash.edition && !dash.live && !dash.pending && !dash.resting ? dash.when(dash.edition.ts) : ""
 
                 RowLayout {
@@ -1370,7 +1505,7 @@ Item {
                             StyledText {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 visible: !(dash.resting && !dash.checkShown)
-                                text: dash.checkShown ? dash.fmtTime(dash.host ? dash.host.checkElapsedSecs : 0) : dash.pending ? String(dash.pendingCount) : (dash.live ? (dash.remaining >= 0 ? dash.fmtTime(dash.remaining) : "…") : String(dash.installedPackages))
+                                text: dash.checkShown ? dash.fmtTime(dash.host ? dash.host.checkElapsedSecs : 0) : dash.pending || dash.preparing ? String(dash.pendingCount) : (dash.live ? (dash.remaining >= 0 ? dash.fmtTime(dash.remaining) : "…") : String(dash.installedPackages))
                                 font.pixelSize: 24
                                 font.family: Theme.monoFontFamily || "monospace"
                                 font.weight: Font.DemiBold
@@ -1379,7 +1514,7 @@ Item {
                             StyledText {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 topPadding: dash.resting && !dash.checkShown ? 34 : 0
-                                text: dash.live ? Tr.t("to go · %1%").arg(Math.round((dash.engine.overallFraction || 0) * 100)) : dash.checkShown ? Math.round((dash.host ? dash.host.checkFraction || 0 : 0) * 100) + "%" : dash.pending ? (dash.pendingCount === 1 ? Tr.t("update") : Tr.t("updates")) : dash.resting ? Tr.t("up to date") : (dash.edition && dash.failedTotal > 0 ? Tr.t("with failures") : Tr.t("updated"))
+                                text: dash.live ? Tr.t("to go · %1%").arg(Math.round((dash.engine.overallFraction || 0) * 100)) : dash.checkShown ? Math.round((dash.host ? dash.host.checkFraction || 0 : 0) * 100) + "%" : dash.pending || dash.preparing ? (dash.pendingCount === 1 ? Tr.t("update") : Tr.t("updates")) : dash.resting ? Tr.t("up to date") : (dash.edition && dash.failedTotal > 0 ? Tr.t("with failures") : Tr.t("updated"))
                                 font.pixelSize: Theme.fontSizeSmall - 1
                                 color: Theme.surfaceVariantText
                             }
@@ -1422,6 +1557,8 @@ Item {
 
                         GridLayout {
                             Layout.fillWidth: true
+                            // Its tiles would tell of the last run
+                            visible: !dash.preparing
                             columns: grid.wide ? 4 : 2
                             columnSpacing: Theme.spacingS
                             rowSpacing: Theme.spacingS
@@ -1519,6 +1656,13 @@ Item {
                                 }
                             }
                         }
+
+                        // What is still being fetched or worked out, said in
+                        // the band rather than in a corner of a card
+                        WorkStrip {
+                            Layout.fillWidth: true
+                            work: dash.work
+                        }
                     }
                 }
             }
@@ -1583,7 +1727,7 @@ Item {
                 id: kernelPanel
                 Layout.columnSpan: grid.wide ? 2 : 1
                 Layout.preferredWidth: grid.width
-                readonly property var st: dash.stories.find(x => (x.facts || {}).role === "kernel") || null
+                readonly property var st: dash.kernelStory
                 readonly property string to: st ? dash.displayVersion(st.to) : ""
                 readonly property string from: st ? dash.displayVersion(st.from) : ""
                 readonly property var toParts: to.split(".")
@@ -1593,8 +1737,7 @@ Item {
                 readonly property var reboot: dash.afterChecks.find(c => c.kind === "reboot") || null
                 title: Tr.t("Kernel")
                 note: st ? (from ? from + " → " + to : to) : ""
-                // At rest only while it still waits for a restart
-                visible: st !== null && (!dash.resting || (reboot !== null && reboot.needed === true))
+                visible: st !== null
 
                 StyledText {
                     Layout.fillWidth: true
@@ -1760,237 +1903,263 @@ Item {
                 }
             }
 
-            // ── To download (before a run) ──
-            Panel {
-                id: sizePanel
+            // ── The left column: what is downloaded, the system, the timeline ──
+            // One at a time; "After this run" joins below when this side is
+            // the shorter one (see afterLeft)
+            ColumnLayout {
+                id: leftColumn
                 Layout.preferredWidth: grid.half
                 Layout.fillHeight: true
-                title: Tr.t("to download")
-                // What each project downloads once the resolver has said;
-                // the package size until then
-                note: dash.plan ? Tr.t("download, %1 in all").arg(dash.downloadText) : Tr.t("package size")
-                visible: dash.pending
-                property bool all: false
-                readonly property var sized: dash.stories.map(st => ({
-                            name: st.name,
-                            bytes: dash.storyBytes(st)
-                        })).filter(r => r.bytes > 0).sort((a, b) => b.bytes - a.bytes)
-                readonly property var rows: all ? sized : sized.slice(0, 10)
-                readonly property int unsized: dash.stories.length - sized.length
-                readonly property real most: rows.length ? rows[0].bytes : 1
+                Layout.alignment: Qt.AlignTop
+                spacing: Theme.spacingS
+                // From the same facts as the panels in it, never from their
+                // visibility, which follows this one's
+                visible: dash.pending || (dash.resting && dash.host !== null) || (dash.stories.length > 0 && !dash.pending && !dash.resting)
 
-                StyledText {
-                    visible: sizePanel.rows.length === 0
-                    text: Tr.t("No sizes known yet")
-                    font.pixelSize: Theme.fontSizeSmall
-                    color: Theme.surfaceVariantText
-                }
-                Repeater {
-                    model: sizePanel.rows
-                    delegate: RowLayout {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        spacing: Theme.spacingS
-                        StyledText {
-                            Layout.preferredWidth: Math.min(170, sizePanel.width * 0.3)
-                            horizontalAlignment: Text.AlignRight
-                            text: modelData.name
-                            font.pixelSize: Theme.fontSizeSmall - 1
-                            color: Theme.surfaceText
-                            elide: Text.ElideRight
-                        }
-                        Item {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 12
-                            Rectangle {
-                                width: Math.max(3, parent.width * modelData.bytes / sizePanel.most)
-                                height: parent.height
-                                radius: 3
-                                color: dash.series[0]
-                            }
-                        }
-                        StyledText {
-                            Layout.preferredWidth: 64
-                            text: dash.bytes(modelData.bytes)
-                            font.pixelSize: Theme.fontSizeSmall - 1
-                            font.family: Theme.monoFontFamily || "monospace"
-                            color: Theme.surfaceVariantText
-                        }
-                    }
-                }
-                MoreLine {
-                    shown: sizePanel.rows.length
-                    total: sizePanel.sized.length
-                    all: sizePanel.all
-                    onToggled: sizePanel.all = !sizePanel.all
-                    extra: sizePanel.unsized > 0 ? (sizePanel.unsized === 1 ? Tr.t("1 without a known size") : Tr.t("%1 without a known size").arg(sizePanel.unsized)) : ""
-                }
-            }
-
-            // ── System (at rest) ──
-            Panel {
-                Layout.preferredWidth: grid.half
-                Layout.fillHeight: true
-                title: Tr.t("System")
-                visible: dash.resting && dash.host !== null
-                Repeater {
-                    model: dash.resting && dash.host ? dash.host.restSystemRows() : []
-                    delegate: FactRow {
-                        required property var modelData
-                        label: modelData.label
-                        value: modelData.value
-                    }
-                }
-                // What is installed, in one line: the Installed tab has it all
-                LinkText {
-                    Layout.topMargin: 4
-                    text: dash.host ? dash.host.restInstalledRows().filter(r => r.count > 0).map(r => r.count + " " + r.label).join(" · ") + " →" : ""
-                    onActivated: dash.host.openTab(1)
-                }
-            }
-
-            // ── Timeline ──
-            Panel {
-                Layout.preferredWidth: grid.half
-                Layout.fillHeight: true
-                title: Tr.t("Timeline per story")
-                note: Tr.t("download and install")
-                visible: dash.stories.length > 0 && !dash.pending && !dash.resting
-
-                Item {
-                    id: timeline
+                // ── To download (before a run) ──
+                Panel {
+                    id: sizePanel
                     Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    title: Tr.t("to download")
+                    // What each project downloads once the resolver has said;
+                    // the package size until then
+                    note: dash.plan ? Tr.t("download, %1 in all").arg(dash.downloadText) : Tr.t("package size")
+                    visible: dash.pending
                     property bool all: false
-                    readonly property var rows: all ? dash.stories : dash.stories.slice(0, 8)
-                    readonly property int labelW: Math.min(170, width * 0.3)
+                    readonly property var sized: dash.stories.map(st => ({
+                                name: st.name,
+                                bytes: dash.storyBytes(st)
+                            })).filter(r => r.bytes > 0).sort((a, b) => b.bytes - a.bytes)
+                    // As many rows as the column beside it leaves room for, ten
+                    // at least; the rest behind "Show all"
                     readonly property int rowH: 20
-                    Layout.preferredHeight: rows.length * rowH + 22
-                    function px(t) {
-                        return labelW + (width - labelW - 4) * Math.max(0, t) / dash.span;
+                    readonly property int fit: {
+                        const room = sideColumn.implicitHeight - (implicitHeight - bodyHeight) - 28;
+                        return Math.max(10, Math.floor((room + Theme.spacingS) / (rowH + Theme.spacingS)));
                     }
+                    readonly property var rows: all || sized.length <= fit ? sized : sized.slice(0, fit)
+                    readonly property int unsized: dash.stories.length - sized.length
+                    readonly property real most: rows.length ? rows[0].bytes : 1
 
+                    StyledText {
+                        visible: sizePanel.rows.length === 0
+                        text: Tr.t("No sizes known yet")
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Theme.surfaceVariantText
+                    }
                     Repeater {
-                        model: dash.tickCount
-                        delegate: Item {
-                            required property int index
-                            readonly property real at: index * dash.tickStep
-                            x: timeline.px(at)
-                            height: timeline.height
-                            Rectangle {
-                                width: 1
-                                height: timeline.rows.length * timeline.rowH
-                                color: Theme.withAlpha(Theme.surfaceText, 0.07)
+                        model: sizePanel.rows
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: sizePanel.rowH
+                            spacing: Theme.spacingS
+                            StyledText {
+                                Layout.preferredWidth: Math.min(170, sizePanel.width * 0.3)
+                                horizontalAlignment: Text.AlignRight
+                                text: modelData.name
+                                font.pixelSize: Theme.fontSizeSmall - 1
+                                color: Theme.surfaceText
+                                wrapMode: Text.NoWrap
+                                elide: Text.ElideRight
+                            }
+                            Item {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 12
+                                Rectangle {
+                                    width: Math.max(3, parent.width * modelData.bytes / sizePanel.most)
+                                    height: parent.height
+                                    radius: 3
+                                    color: dash.series[0]
+                                }
                             }
                             StyledText {
-                                y: timeline.rows.length * timeline.rowH + 4
-                                x: Math.max(-parent.x + timeline.labelW, Math.min(timeline.width - parent.x - width, -width / 2))
-                                text: dash.fmtTime(parent.at)
-                                font.pixelSize: Theme.fontSizeSmall - 2
+                                Layout.preferredWidth: 64
+                                text: dash.bytes(modelData.bytes)
+                                font.pixelSize: Theme.fontSizeSmall - 1
+                                font.family: Theme.monoFontFamily || "monospace"
                                 color: Theme.surfaceVariantText
                             }
                         }
                     }
+                    MoreLine {
+                        shown: sizePanel.rows.length
+                        total: sizePanel.sized.length
+                        all: sizePanel.all
+                        onToggled: sizePanel.all = !sizePanel.all
+                        extra: sizePanel.unsized > 0 ? (sizePanel.unsized === 1 ? Tr.t("1 without a known size") : Tr.t("%1 without a known size").arg(sizePanel.unsized)) : ""
+                    }
+                }
 
+                // ── System (at rest) ──
+                Panel {
+                    id: systemPanel
+                    Layout.fillWidth: true
+                    Layout.fillHeight: !dash.afterLeft
+                    title: Tr.t("System")
+                    visible: dash.resting && dash.host !== null
                     Repeater {
-                        model: timeline.rows
-                        delegate: Item {
-                            id: tRow
+                        model: dash.resting && dash.host ? dash.host.restSystemRows() : []
+                        delegate: FactRow {
                             required property var modelData
-                            required property int index
-                            readonly property var spans: dash.storySpans(modelData)
-                            y: index * timeline.rowH
-                            width: timeline.width
-                            height: timeline.rowH
+                            label: modelData.label
+                            value: modelData.value
+                        }
+                    }
+                    // What is installed, in one line: the Installed tab has it all
+                    LinkText {
+                        Layout.topMargin: 4
+                        text: dash.host ? dash.host.restInstalledRows().filter(r => r.count > 0).map(r => r.count + " " + r.label).join(" · ") + " →" : ""
+                        onActivated: dash.host.openTab(1)
+                    }
+                }
 
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 4
-                                color: dash.selected === tRow.modelData.id ? Theme.withAlpha(Theme.primary, 0.1) : (rowHover.containsMouse ? Theme.withAlpha(Theme.surfaceText, 0.04) : "transparent")
+                // ── Timeline ──
+                Panel {
+                    id: timelinePanel
+                    Layout.fillWidth: true
+                    Layout.fillHeight: !dash.afterLeft
+                    title: Tr.t("Timeline per story")
+                    note: Tr.t("download and install")
+                    visible: dash.stories.length > 0 && !dash.pending && !dash.resting
+
+                    Item {
+                        id: timeline
+                        Layout.fillWidth: true
+                        property bool all: false
+                        readonly property var rows: all ? dash.stories : dash.stories.slice(0, 8)
+                        readonly property int labelW: Math.min(170, width * 0.3)
+                        readonly property int rowH: 20
+                        Layout.preferredHeight: rows.length * rowH + 22
+                        function px(t) {
+                            return labelW + (width - labelW - 4) * Math.max(0, t) / dash.span;
+                        }
+
+                        Repeater {
+                            model: dash.tickCount
+                            delegate: Item {
+                                required property int index
+                                readonly property real at: index * dash.tickStep
+                                x: timeline.px(at)
+                                height: timeline.height
+                                Rectangle {
+                                    width: 1
+                                    height: timeline.rows.length * timeline.rowH
+                                    color: Theme.withAlpha(Theme.surfaceText, 0.07)
+                                }
+                                StyledText {
+                                    y: timeline.rows.length * timeline.rowH + 4
+                                    x: Math.max(-parent.x + timeline.labelW, Math.min(timeline.width - parent.x - width, -width / 2))
+                                    text: dash.fmtTime(parent.at)
+                                    font.pixelSize: Theme.fontSizeSmall - 2
+                                    color: Theme.surfaceVariantText
+                                }
                             }
-                            StyledText {
-                                width: timeline.labelW - 10
-                                anchors.verticalCenter: parent.verticalCenter
-                                horizontalAlignment: Text.AlignRight
-                                text: tRow.modelData.name
-                                font.pixelSize: Theme.fontSizeSmall - 1
-                                color: Theme.surfaceText
-                                wrapMode: Text.NoWrap
-                                maximumLineCount: 1
-                                elide: Text.ElideRight
-                            }
-                            Repeater {
-                                model: [["dl", 0], ["inst", 1], ["work", 2]]
-                                delegate: Rectangle {
-                                    required property var modelData
-                                    readonly property var span: tRow.spans[modelData[0]] || null
-                                    visible: span !== null
-                                    x: span ? timeline.px(span[0]) : 0
-                                    width: span ? Math.max(4, timeline.px(span[1] !== null && span[1] !== undefined ? span[1] : dash.elapsed) - x) : 0
-                                    y: 5
-                                    height: timeline.rowH - 10
-                                    radius: 3
-                                    // A story that failed in the error colour
-                                    color: dash.storyState(tRow.modelData) === "error" ? Ui.failColor : dash.series[modelData[1]]
-                                    opacity: dash.live && span && (span[1] === null || span[1] === undefined) ? 0.55 : 1
-                                    Behavior on opacity {
-                                        NumberAnimation {
-                                            duration: 300
+                        }
+
+                        Repeater {
+                            model: timeline.rows
+                            delegate: Item {
+                                id: tRow
+                                required property var modelData
+                                required property int index
+                                readonly property var spans: dash.storySpans(modelData)
+                                y: index * timeline.rowH
+                                width: timeline.width
+                                height: timeline.rowH
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 4
+                                    color: dash.selected === tRow.modelData.id ? Theme.withAlpha(Theme.primary, 0.1) : (rowHover.containsMouse ? Theme.withAlpha(Theme.surfaceText, 0.04) : "transparent")
+                                }
+                                StyledText {
+                                    width: timeline.labelW - 10
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    horizontalAlignment: Text.AlignRight
+                                    text: tRow.modelData.name
+                                    font.pixelSize: Theme.fontSizeSmall - 1
+                                    color: Theme.surfaceText
+                                    wrapMode: Text.NoWrap
+                                    maximumLineCount: 1
+                                    elide: Text.ElideRight
+                                }
+                                Repeater {
+                                    model: [["dl", 0], ["inst", 1], ["work", 2]]
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        readonly property var span: tRow.spans[modelData[0]] || null
+                                        visible: span !== null
+                                        x: span ? timeline.px(span[0]) : 0
+                                        width: span ? Math.max(4, timeline.px(span[1] !== null && span[1] !== undefined ? span[1] : dash.elapsed) - x) : 0
+                                        y: 5
+                                        height: timeline.rowH - 10
+                                        radius: 3
+                                        // A story that failed in the error colour
+                                        color: dash.storyState(tRow.modelData) === "error" ? Ui.failColor : dash.series[modelData[1]]
+                                        opacity: dash.live && span && (span[1] === null || span[1] === undefined) ? 0.55 : 1
+                                        Behavior on opacity {
+                                            NumberAnimation {
+                                                duration: 300
+                                            }
                                         }
                                     }
                                 }
-                            }
-                            MouseArea {
-                                id: rowHover
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: dash.select(tRow.modelData.id)
-                            }
-                            Tip {
-                                visible: rowHover.containsMouse
-                                x: Math.min(tRow.width - width, timeline.labelW)
-                                y: -height - 2
-                                z: 5
-                                text: {
-                                    const s = tRow.spans, out = [tRow.modelData.name];
-                                    if (s.dl)
-                                        out.push(Tr.t("download %1–%2").arg(dash.fmtTime(s.dl[0])).arg(s.dl[1] !== null ? dash.fmtTime(s.dl[1]) : "…"));
-                                    if (s.inst)
-                                        out.push(Tr.t("install %1–%2").arg(dash.fmtTime(s.inst[0])).arg(s.inst[1] !== null ? dash.fmtTime(s.inst[1]) : "…"));
-                                    if (s.work)
-                                        out.push(Tr.t("work %1–%2").arg(dash.fmtTime(s.work[0])).arg(s.work[1] !== null ? dash.fmtTime(s.work[1]) : "…"));
-                                    if (tRow.modelData.bytes > 0)
-                                        out.push(dash.bytes(tRow.modelData.bytes));
-                                    return out.join(" · ");
+                                MouseArea {
+                                    id: rowHover
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: dash.select(tRow.modelData.id)
                                 }
-                            }
+                                Tip {
+                                    visible: rowHover.containsMouse
+                                    x: Math.min(tRow.width - width, timeline.labelW)
+                                    y: -height - 2
+                                    z: 5
+                                    text: {
+                                        const s = tRow.spans, out = [tRow.modelData.name];
+                                        if (s.dl)
+                                            out.push(Tr.t("download %1–%2").arg(dash.fmtTime(s.dl[0])).arg(s.dl[1] !== null ? dash.fmtTime(s.dl[1]) : "…"));
+                                        if (s.inst)
+                                            out.push(Tr.t("install %1–%2").arg(dash.fmtTime(s.inst[0])).arg(s.inst[1] !== null ? dash.fmtTime(s.inst[1]) : "…"));
+                                        if (s.work)
+                                            out.push(Tr.t("work %1–%2").arg(dash.fmtTime(s.work[0])).arg(s.work[1] !== null ? dash.fmtTime(s.work[1]) : "…"));
+                                        if (tRow.modelData.bytes > 0)
+                                            out.push(dash.bytes(tRow.modelData.bytes));
+                                        return out.join(" · ");
+                                    }
+                                }
 
+                            }
+                        }
+
+                        // Now
+                        Rectangle {
+                            visible: dash.live
+                            x: timeline.px(dash.elapsed)
+                            width: 2
+                            height: timeline.rows.length * timeline.rowH
+                            color: Theme.primary
                         }
                     }
 
-                    // Now
-                    Rectangle {
-                        visible: dash.live
-                        x: timeline.px(dash.elapsed)
-                        width: 2
-                        height: timeline.rows.length * timeline.rowH
-                        color: Theme.primary
+                    MoreLine {
+                        shown: timeline.rows.length
+                        total: dash.stories.length
+                        all: timeline.all
+                        onToggled: timeline.all = !timeline.all
                     }
-                }
-
-                MoreLine {
-                    shown: timeline.rows.length
-                    total: dash.stories.length
-                    all: timeline.all
-                    onToggled: timeline.all = !timeline.all
-                }
-                Legend {
-                    entries: [[Tr.t("download"), dash.series[0]], [Tr.t("install"), dash.series[1]], [Tr.t("other"), dash.series[2]]]
+                    Legend {
+                        entries: [[Tr.t("download"), dash.series[0]], [Tr.t("install"), dash.series[1]], [Tr.t("other"), dash.series[2]]]
+                    }
                 }
             }
 
             // ── What it means: security, and what follows ──
             ColumnLayout {
+                id: sideColumn
                 Layout.preferredWidth: grid.half
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -2005,6 +2174,8 @@ Item {
                 Panel {
                     id: secPanel
                     Layout.fillWidth: true
+                    // Alone in its column: down to where the other ends
+                    Layout.fillHeight: dash.afterLeft
                     title: Tr.t("Security")
                     // Only when there is something to say: "none" is in the band
                     visible: advised.length > 0
@@ -2020,69 +2191,93 @@ Item {
                         wrapMode: Text.WordWrap
                     }
 
-                    Repeater {
-                        model: secPanel.advised
-                        delegate: Rectangle {
-                            id: advRow
-                            required property var modelData
-                            readonly property var adv: modelData.facts.advisory || ({})
-                            // CVEs the notes name, for a story without an advisory
-                            readonly property int cves: dash.cvesOf(modelData)
-                            readonly property bool fixed: dash.storyState(modelData) === "done"
-                            Layout.fillWidth: true
-                            implicitHeight: advCol.implicitHeight + Theme.spacingS * 2
-                            radius: Theme.cornerRadius / 2
-                            color: Theme.withAlpha(Theme.surfaceText, 0.04)
+                    // Five at a time, the rest a scroll away: a long list of
+                    // advisories does not stretch the page
+                    Flickable {
+                        id: secFlick
+                        Layout.fillWidth: true
+                        readonly property real rowH: secRepeater.count > 0 && secRepeater.itemAt(0) ? secRepeater.itemAt(0).implicitHeight : 60
+                        readonly property real baseH: secRepeater.count > 5 ? Math.round(5.4 * (rowH + Theme.spacingS)) : secList.implicitHeight
+                        // With "After this run" on the left: as tall as that
+                        // column, scrolling only past it
+                        readonly property real roomH: dash.afterLeft ? dash.leftCardH + Theme.spacingS + afterPanel.implicitHeight - 56 : 0
+                        Layout.preferredHeight: Math.min(secList.implicitHeight, Math.max(baseH, roomH))
+                        contentHeight: secList.implicitHeight
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        interactive: contentHeight > height
+                        Component.onCompleted: Ui.softenScrollbar(secFlick)
+                        Column {
+                            id: secList
+                            width: secFlick.width - (secFlick.interactive ? 10 : 0)
+                            spacing: Theme.spacingS
+                            Repeater {
+                                id: secRepeater
+                                model: secPanel.advised
+                                delegate: Rectangle {
+                                    id: advRow
+                                    required property var modelData
+                                    readonly property var adv: modelData.facts.advisory || ({})
+                                    // CVEs the notes name, for a story without an advisory
+                                    readonly property int cves: dash.cvesOf(modelData)
+                                    readonly property bool fixed: dash.storyState(modelData) === "done"
+                                    width: secList.width
+                                    implicitHeight: advCol.implicitHeight + Theme.spacingS * 2
+                                    radius: Theme.cornerRadius / 2
+                                    // Critical and important stand out from the row itself
+                                    color: !fixed && dash.severityRank(adv.severity) >= 3 ? Theme.withAlpha(dash.severityColor(adv.severity), 0.1) : Theme.withAlpha(Theme.surfaceText, 0.04)
 
-                            RowLayout {
-                                id: advCol
-                                anchors.fill: parent
-                                anchors.margins: Theme.spacingS
-                                spacing: Theme.spacingS
+                                    RowLayout {
+                                        id: advCol
+                                        anchors.fill: parent
+                                        anchors.margins: Theme.spacingS
+                                        spacing: Theme.spacingS
 
-                                Rectangle {
-                                    Layout.preferredWidth: 24
-                                    Layout.preferredHeight: 24
-                                    radius: 7
-                                    color: advRow.fixed ? Theme.success : dash.severityColor(advRow.adv.severity)
-                                    DIcon {
-                                        anchors.centerIn: parent
-                                        name: advRow.fixed ? "check" : "priority_high"
-                                        size: 16
-                                        color: Ui.onColor(parent.color)
+                                        Rectangle {
+                                            Layout.preferredWidth: 24
+                                            Layout.preferredHeight: 24
+                                            radius: 7
+                                            color: advRow.fixed ? Theme.success : dash.severityColor(advRow.adv.severity)
+                                            DIcon {
+                                                anchors.centerIn: parent
+                                                name: advRow.fixed ? "check" : dash.severityIcon(advRow.adv.severity)
+                                                size: 16
+                                                color: Ui.onColor(parent.color)
+                                            }
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 0
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                text: advRow.modelData.name + " " + dash.short(advRow.modelData.to)
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                font.weight: Font.Medium
+                                                color: Theme.surfaceText
+                                                elide: Text.ElideRight
+                                            }
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                text: (advRow.cves > 0 ? (advRow.cves === 1 ? Tr.t("1 CVE") : Tr.t("%1 CVEs").arg(advRow.cves)) : Tr.t("no CVE number")) + " · " + (advRow.adv.severity ? dash.severityLabel(advRow.adv.severity) : Tr.t("named in the notes"))
+                                                font.pixelSize: Theme.fontSizeSmall - 1
+                                                color: Theme.surfaceVariantText
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                        StyledText {
+                                            text: advRow.fixed ? Tr.t("fixed") : (dash.live || dash.pending ? Tr.t("open") : Tr.t("not installed"))
+                                            font.pixelSize: Theme.fontSizeSmall - 1
+                                            font.weight: Font.Medium
+                                            color: advRow.fixed ? Theme.success : dash.severityInk(advRow.adv.severity)
+                                        }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: dash.select(advRow.modelData.id)
                                     }
                                 }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 0
-                                    StyledText {
-                                        Layout.fillWidth: true
-                                        text: advRow.modelData.name + " " + dash.short(advRow.modelData.to)
-                                        font.pixelSize: Theme.fontSizeSmall
-                                        font.weight: Font.Medium
-                                        color: Theme.surfaceText
-                                        elide: Text.ElideRight
-                                    }
-                                    StyledText {
-                                        Layout.fillWidth: true
-                                        text: (advRow.cves > 0 ? (advRow.cves === 1 ? Tr.t("1 CVE") : Tr.t("%1 CVEs").arg(advRow.cves)) : Tr.t("no CVE number")) + " · " + (advRow.adv.severity ? dash.severityLabel(advRow.adv.severity) : Tr.t("named in the notes"))
-                                        font.pixelSize: Theme.fontSizeSmall - 1
-                                        color: Theme.surfaceVariantText
-                                        elide: Text.ElideRight
-                                    }
-                                }
-                                StyledText {
-                                    text: advRow.fixed ? Tr.t("fixed") : (dash.live || dash.pending ? Tr.t("open") : Tr.t("not installed"))
-                                    font.pixelSize: Theme.fontSizeSmall - 1
-                                    font.weight: Font.Medium
-                                    color: advRow.fixed ? Theme.success : dash.severityColor(advRow.adv.severity)
-                                }
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: dash.select(advRow.modelData.id)
                             }
                         }
                     }
@@ -2091,6 +2286,8 @@ Item {
                 // ── After the run ──
                 Panel {
                     id: afterPanel
+                    // Where the columns come out closest in height
+                    parent: dash.afterLeft ? leftColumn : sideColumn
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     // Before and during a run, what it will ask of you, foreseen
@@ -2451,7 +2648,7 @@ Item {
                 Layout.columnSpan: grid.wide ? 2 : 1
                 Layout.preferredWidth: grid.width
                 title: Tr.t("What is new")
-                note: dash.widgetRoot && dash.widgetRoot.editionBusy ? Tr.t("collecting notes…") : ""
+                note: dash.notesMine && dash.notesProgress.total > 0 ? Tr.t("notes %1 of %2").arg(dash.notesProgress.done).arg(dash.notesProgress.total) : ""
                 // The order, as a row of words: the one in use in the accent
                 tools: Component {
                     Row {
@@ -2704,13 +2901,6 @@ Item {
                                     wrapMode: Text.WordWrap
                                 }
 
-                                StyledText {
-                                    // Only above lines that are shown
-                                    visible: text !== "" && (card.expanded ? card.notes.length > 0 : (!card.told && dash.pickNotes(card.story, 3).lines.length > 0))
-                                    text: dash.notesBy(card.story)
-                                    font.pixelSize: Theme.fontSizeSmall - 1
-                                    color: Theme.surfaceVariantText
-                                }
                                 NotesList {
                                     Layout.fillWidth: true
                                     // Folded: the lines worth reading, without the
@@ -2722,10 +2912,11 @@ Item {
                                     links: card.expanded ? (card.story.noteLinks || []) : (card.told ? [] : dash.pickNotes(card.story, 3).links)
                                 }
                                 BusyText {
+                                    readonly property string wait: dash.notesWaitText(card.story)
                                     visible: card.notes.length === 0
-                                    text: dash.notesLoading ? Tr.t("loading notes…") : Tr.t("no notes")
+                                    text: wait !== "" ? wait : Tr.t("no notes")
                                     pixelSize: Theme.fontSizeSmall - 1
-                                    color: Theme.surfaceVariantText
+                                    color: dash.notesWait(card.story) === "fetching" ? Theme.primary : Theme.surfaceVariantText
                                 }
 
                                 RowLayout {
@@ -2933,7 +3124,9 @@ Item {
         color: st && dash.selected === st.id ? Theme.withAlpha(Theme.primary, 0.08) : Theme.withAlpha(Theme.surfaceText, 0.03)
         visible: st !== null
         property bool all: false
-        readonly property var picked: dash.pickNotes(st, big ? 4 : 3)
+        // The kernel's notes are on its own card
+        readonly property bool notesElsewhere: st !== null && dash.kernelStory !== null && dash.kernelStory.id === st.id
+        readonly property var picked: notesElsewhere ? { lines: [], links: [], rest: 0, routine: 0 } : dash.pickNotes(st, big ? 4 : 3)
         readonly property string state_: st && dash.live ? dash.storyState(st) : ""
 
         Item {
@@ -3012,31 +3205,23 @@ Item {
                 color: Theme.surfaceText
                 wrapMode: Text.WordWrap
             }
-            StyledText {
-                Layout.fillWidth: true
-                Layout.topMargin: 2
-                visible: sc.picked.lines.length > 0 && text !== ""
-                text: sc.st ? dash.notesBy(sc.st) : ""
-                font.pixelSize: Theme.fontSizeSmall - 1
-                color: Theme.surfaceVariantText
-            }
             BusyText {
                 Layout.topMargin: 2
-                visible: dash.notesLoading && sc.st !== null && (sc.st.notes || []).length === 0
-                text: Tr.t("loading notes…")
+                visible: text !== "" && sc.st !== null && !sc.notesElsewhere && (sc.st.notes || []).length === 0
+                text: dash.notesWaitText(sc.st)
                 pixelSize: Theme.fontSizeSmall - 1
-                color: Theme.surfaceVariantText
+                color: dash.notesWait(sc.st) === "fetching" ? Theme.primary : Theme.surfaceVariantText
             }
             NotesList {
                 Layout.fillWidth: true
-                lines: sc.all ? (sc.st ? sc.st.notes || [] : []) : sc.picked.lines
-                links: sc.all ? (sc.st ? sc.st.noteLinks || [] : []) : sc.picked.links
+                lines: sc.all && !sc.notesElsewhere ? (sc.st ? sc.st.notes || [] : []) : sc.picked.lines
+                links: sc.all && !sc.notesElsewhere ? (sc.st ? sc.st.noteLinks || [] : []) : sc.picked.links
                 repo: dash.repoOf(sc.st)
                 maxHeight: 220
                 small: true
             }
             LinkText {
-                visible: sc.picked.rest > 0 || sc.all
+                visible: !sc.notesElsewhere && (sc.picked.rest > 0 || sc.all)
                 text: sc.all ? Tr.t("Fewer") : dash.moreText(sc.st, sc.picked)
                 onActivated: sc.all = !sc.all
             }
@@ -3061,14 +3246,14 @@ Item {
                 height: 20
                 width: chipText.implicitWidth + 14
                 radius: 10
-                color: Theme.withAlpha(modelData.tone === "error" ? Ui.failColor : (modelData.tone === "accent" ? Theme.primary : (modelData.tone === "system" ? Theme.tertiary : Theme.surfaceText)), modelData.tone === "plain" ? 0.06 : 0.14)
+                color: Theme.withAlpha(modelData.tone === "error" ? (modelData.sev ? dash.severityColor(modelData.sev) : Ui.failColor) : (modelData.tone === "accent" ? Theme.primary : (modelData.tone === "system" ? Theme.tertiary : Theme.surfaceText)), modelData.tone === "plain" ? 0.06 : 0.14)
                 StyledText {
                     id: chipText
                     anchors.centerIn: parent
                     text: parent.modelData.text
                     font.pixelSize: Theme.fontSizeSmall - 2
                     font.weight: Font.Medium
-                    color: parent.modelData.tone === "error" ? Ui.failColor : (parent.modelData.tone === "accent" ? Theme.primary : (parent.modelData.tone === "system" ? Theme.tertiary : Theme.surfaceVariantText))
+                    color: parent.modelData.tone === "error" ? (parent.modelData.sev ? dash.severityInk(parent.modelData.sev) : Ui.failColor) : (parent.modelData.tone === "accent" ? Theme.primary : (parent.modelData.tone === "system" ? Theme.tertiary : Theme.surfaceVariantText))
                 }
             }
         }
@@ -3164,6 +3349,7 @@ Item {
         // In the header, before the note: controls of the card's own
         property Component tools: null
         default property alias content: body.data
+        readonly property real bodyHeight: body.implicitHeight
         Layout.fillWidth: true
         implicitHeight: body.implicitHeight + head.implicitHeight + Theme.spacingM * 2 + Theme.spacingS
         radius: Theme.cornerRadius
@@ -3368,6 +3554,80 @@ Item {
                 font.pixelSize: Theme.fontSizeSmall - 1
                 color: Theme.surfaceVariantText
                 elide: Text.ElideRight
+            }
+        }
+    }
+
+    // A line of what goes on behind the page, with how far it is: a bar
+    // that fills, or one that sweeps when how far is not known
+    component WorkStrip: ColumnLayout {
+        id: strip
+        property var work: null
+        // Kept while it fades out, so the words do not vanish first
+        property var shown: null
+        onWorkChanged: if (work) shown = work
+        spacing: 4
+        visible: opacity > 0
+        opacity: work ? 1 : 0
+        Behavior on opacity {
+            enabled: dash.motion
+            NumberAnimation {
+                duration: Theme.mediumDuration
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spacingS
+            DIcon {
+                name: "cloud_download"
+                size: 16
+                color: Theme.primary
+            }
+            BusyText {
+                Layout.fillWidth: true
+                text: strip.shown ? strip.shown.text : ""
+                pixelSize: Theme.fontSizeSmall
+                color: Theme.surfaceText
+            }
+        }
+        Rectangle {
+            id: track
+            Layout.fillWidth: true
+            Layout.preferredHeight: 4
+            radius: 2
+            clip: true
+            color: Theme.withAlpha(Theme.surfaceText, 0.08)
+            readonly property real fraction: strip.shown ? strip.shown.fraction : -1
+            Rectangle {
+                visible: track.fraction >= 0
+                height: parent.height
+                radius: 2
+                color: Theme.primary
+                width: Math.max(6, parent.width * Math.min(1, track.fraction))
+                Behavior on width {
+                    enabled: dash.motion
+                    NumberAnimation {
+                        duration: Theme.longDuration
+                        easing.type: Easing.OutCubic
+                    }
+                }
+            }
+            Rectangle {
+                id: sweep
+                visible: track.fraction < 0
+                height: parent.height
+                radius: 2
+                width: parent.width * 0.25
+                color: Theme.primary
+                opacity: 0.8
+                NumberAnimation on x {
+                    running: sweep.visible && strip.visible && dash.motion
+                    loops: Animation.Infinite
+                    from: -sweep.width
+                    to: track.width
+                    duration: 1400
+                    easing.type: Easing.InOutSine
+                }
             }
         }
     }

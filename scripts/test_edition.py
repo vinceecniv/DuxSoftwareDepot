@@ -112,6 +112,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check(("unused", "system/chromium") in kinds, "an app never started is said: %r" % kinds)
     check(("unused", "system/brave-origin") not in kinds, "a used app is not")
     check(("stale", "system/hplip") not in kinds and ("unused", "system/hplip") not in kinds, "a failed story has no after")
+    check(edition.after_outdated({"after": {"at": 100}}, btime=200), "checks from before this boot are made again")
+    check(not edition.after_outdated({"after": {"at": 300}}, btime=200), "checks from this boot are kept")
+    check(not edition.after_outdated({"after": None}, btime=200), "an edition without checks is left to the after step")
+    check(not edition.after_outdated({"after": {"at": 100}, "replay": True}, btime=200), "a replay keeps its checks")
     edition.launchable = real_launchable
 
     # save, load, archive
@@ -195,7 +199,13 @@ with tempfile.TemporaryDirectory() as tmp:
         {"name": "libetonyek", "id": "libetonyek.x86_64", "repo": "system", "from": "0.1.13-4", "to": "0.1.14-1", "status": "done"},
         {"name": "niri", "id": "niri.x86_64", "repo": "system", "from": "26.1-1", "to": "26.2-1", "status": "done"},
         {"name": "dms", "id": "dms", "repo": "system", "from": "0.0.git.5841", "to": "0.0.git.5844", "status": "done"}]}
+    # The window asked for the newest run first and got one made from the
+    # log entry; the resumed edition replaces it
+    edition.save(real_build(edition.log_run(entry), be="dnf", usage={}, now=1795600000, history=[], files={},
+                            sources={}, active=lambda u: [], notes=False))
     ed = edition.resume(entry)
+    check([e["ts"] for e in edition.load_editions()] == [ed["ts"]], "the copy made from the log is replaced: %r" % [e["ts"] for e in edition.load_editions()])
+    check(edition.load("latest")["ts"] == ed["ts"], "so the newest edition is the resumed one")
     check(ed["rate"] == [[0, 5]] and ed["duration"] == 870, "the stashed measurements make the edition")
     check(ed["totals"]["packages"] == 3 and ed["totals"]["failed"] == 0,
           "with the logged outcome, the shell's own packages included: %r" % ed["totals"])
@@ -245,6 +255,10 @@ with tempfile.TemporaryDirectory() as tmp:
     edition._notes_cache_save(old)
     edition.cached_forge_notes("dms", ["dms"], "1", "2", now=1000 + 86400 * 31, fetch=forge)
     check(asked.count("dms") == 2, "an entry from before commits had links is asked once more")
+    # The quick first reading takes what the cache holds, however old, and
+    # asks nobody
+    check(edition.cached_notes_only("dms", ["dms"], "1", "2") is not None, "the cache answers without the network")
+    check(edition.cached_notes_only("nothing", ["nothing"], "1", "2") is None, "and has nothing for what was never asked")
     del os.environ["DSD_NOTES_CACHE"]
 
 ed = {"stories": [{"id": "system/dms", "source": "dms", "packages": ["dms"], "from": "1", "to": "2", "notes": [],
@@ -252,6 +266,52 @@ ed = {"stories": [{"id": "system/dms", "source": "dms", "packages": ["dms"], "fr
 edition.fetch_notes(ed, fetch=lambda *a: {"lines": ["fix a (#12)", "tidy"], "links": ["", "https://github.com/o/r/commit/abc"],
                                           "kind": "commits", "url": "u"})
 check(ed["stories"][0]["noteLinks"] == ["", "https://github.com/o/r/commit/abc"], "each commit line keeps where it leads: %r" % ed["stories"][0].get("noteLinks"))
+heard = []
+ed["stories"][0]["notes"] = []
+ed["stories"][0]["notesFrom"] = ""
+edition.fetch_notes(ed, fetch=lambda *a: {"lines": ["fix b"], "kind": "release", "url": "u"}, progress=heard.append)
+check([h["notes"] for h in heard] == ["start", "fetching", "got"], "the window hears of each story fetched: %r" % heard)
+check(heard[0]["ids"] == ["system/dms"] and heard[2]["done"] == 1 and heard[2]["total"] == 1, "with how far it is")
+check(heard[2]["story"]["notes"] == ["fix b"] and heard[2]["story"]["notesFrom"] == "release", "and what it got, as it gets it")
+# Asked at the same time: eight that each take a moment take one moment
+import threading as _th, time as _t
+many = {"stories": [{"id": "system/p%d" % i, "source": "p%d" % i, "packages": ["p%d" % i], "from": "1", "to": "2",
+                     "notes": [], "notesFrom": "", "status": "done", "facts": {"kind": "system"}} for i in range(8)], "totals": {}}
+at_once = set()
+peak = [0]
+plock = _th.Lock()
+def slow(source, *a):
+    with plock:
+        at_once.add(source)
+        peak[0] = max(peak[0], len(at_once))
+    _t.sleep(0.2)
+    with plock:
+        at_once.discard(source)
+    return {"lines": ["from " + source], "kind": "release"}
+heard = []
+t0 = _t.time()
+edition.fetch_notes(many, fetch=slow, progress=heard.append)
+check(_t.time() - t0 < 1.0 and peak[0] > 1, "the projects are asked at the same time: %d at once" % peak[0])
+check(all(s["notes"] == ["from " + s["source"]] for s in many["stories"]), "each story gets its own answer")
+check(sorted(h["done"] for h in heard if h["notes"] == "got") == list(range(1, 9)), "the count goes up by one per answer")
+with tempfile.TemporaryDirectory() as d:
+    os.environ["DSD_NOTES_CACHE"] = os.path.join(d, "forge-notes.json")
+    for st in many["stories"]:
+        st["notes"], st["notesFrom"] = [], ""
+    edition.fetch_notes(many, fetch=lambda src, pk, a, b: edition.cached_forge_notes(src, pk, "x", "y", fetch=slow))
+    kept = edition._notes_cache()
+    check(all("p%d|x|y" % i in kept for i in range(8)), "answers written at the same time all stay in the cache: %r" % sorted(kept))
+    del os.environ["DSD_NOTES_CACHE"]
+
+# Before installing, the update's own description is the notes: matched to
+# the version that is pending, markdown and changelog headers left out
+adv = {"gtk4": {"notes": {"4.24.2-1.fc45": "Automatic update for gtk4-4.24.2-1.fc45.\n\n##### **Changelog for gtk4**\n\n```\n* Mon Nov 23 2026 Packit <p@x> - 4.24.2-1\n- Update to 4.24.2 upstream release\n```"}},
+       "chromium": {"notes": {"158.0.8127.88-1.fc45": "Update to 158.0.8127.88\n\n Critical CVE-2026-134401: Improper input validation"}}}
+check(edition.advisory_lines(adv, ["gtk4"], "4.24.2-1.fc45") == ["Update to 4.24.2 upstream release"], "an update's description is cleaned: %r" % edition.advisory_lines(adv, ["gtk4"], "4.24.2-1.fc45"))
+check(edition.advisory_lines(adv, ["chromium"], "158.0.8127.88-1.fc45")[1].startswith("Critical CVE-2026-134401"), "its CVE lines stay")
+check(edition.advisory_lines(adv, ["chromium"], "158.0.8127.80-1.fc45") == [], "another version's description is not used")
+kadv = {"kernel": {"notes": {"7.3.6-300.fc45": "The 7.3.6 stable kernel update contains a number of important fixes across the tree.\n\n---\n\nThe 7.3.5 stable kernel update contains a number of important fixes across the tree."}}}
+check(edition.advisory_lines(kadv, ["kernel"], "7.3.6-300.fc45") == ["The 7.3.6 stable kernel update contains a number of important fixes across the tree."], "a combined update loses its rules and repeated sentences: %r" % edition.advisory_lines(kadv, ["kernel"], "7.3.6-300.fc45"))
 
 for line in failures:
     print("FAIL: " + line)

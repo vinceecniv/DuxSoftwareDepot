@@ -57,6 +57,39 @@ in-app when the plugin offers its own update.
   Just after a run it shows that run, with what the engine measured,
   until the run's own edition is built, instead of the run before it for
   a moment.
+  Before installing, a system update's notes are what the distribution
+  wrote when it pushed that version (its updateinfo), since the package's
+  own changelog is not on the machine yet; Firefox and Thunderbird link
+  their release notes. Severities have four colours and signs, critical
+  the reddest; the security card scrolls after five, and *To download*
+  shows as many projects as the column beside it leaves room for. At rest
+  and after a run, *After this run* moves under the system or the timeline
+  when that column is the shorter one, and security grows beside it.
+  AppImages, snaps, Homebrew formulae, DMS plugins and firmware that are
+  ready to install are projects on the dashboard too, as they always were
+  in the count, and their sizes are in the download total. In the seconds
+  between a check that finds updates and their reading, the dashboard
+  says it is reading them instead of showing the last run as if it were
+  what waits. The notes fetched before are there at once, from the cache,
+  and stay on screen while the reading is rebuilt as the advisories and
+  sizes come in. A run that updates the shell no longer leaves two
+  editions behind, one without its checks: the copy the window made from
+  the log is replaced, and the checks and notes go to the edition they
+  are for. A run opened in the log has *View in the dashboard*, as a
+  bar of the chart above it does.
+  The kernel's notes are on its own card only, not again in *In short*;
+  a combined update's rules and its sentence repeated for every version
+  it bundles are left out. The advisories are read again when the list
+  changes while they are being read, so none goes missing after a start.
+  What is still being worked out is said in the band, with a bar: the
+  reading of the updates, the projects' release notes one by one (which
+  project, how many of how many), the write-up and the checks after a run.
+  The projects are asked for their notes at the same time instead of one
+  after another, so the wait is about as long as the slowest of them; each
+  project's notes appear as they arrive rather than all at the end, and a
+  card says whether its notes are being fetched or not asked for yet. After a reboot, the last run's checks are made again, so a
+  restart, a service or a program it said was still on the old version
+  no longer stays listed.
   The projects' own notes (release notes, the commits between two git
   builds) are fetched for what is ready to install too, and shown in full
   for what matters most. A kernel update and new firmware each get a card

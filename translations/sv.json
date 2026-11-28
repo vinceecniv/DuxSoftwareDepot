@@ -691,7 +691,6 @@
     "bug fix": "felrättning",
     "by relevance": "efter relevans",
     "checked on this system": "kontrollerat på det här systemet",
-    "collecting notes…": "samlar anteckningar…",
     "critical": "kritisk",
     "done": "klar",
     "download": "hämtning",
@@ -779,8 +778,6 @@
     "The distribution marks it as a security update, rated %1.": "Distributionen markerar det som en säkerhetsuppdatering, grad %1.",
     "The last run updated %1 packages in %2 projects, %3.": "Den senaste körningen uppdaterade %1 paket i %2 projekt, %3.",
     "The new kernel is used after a restart.": "Den nya kärnan används efter en omstart.",
-    "The packager writes:": "Paketeraren skriver:",
-    "The project writes:": "Projektet skriver:",
     "Update for %1, which you opened %2×": "Uppdatering för %1, som du öppnat %2×",
     "Updating %1 packages in %2 projects.": "Uppdaterar %1 paket i %2 projekt.",
     "You have not opened it via the launcher.": "Du har inte öppnat det via startprogrammet.",
@@ -788,6 +785,5 @@
     "New build of %1, your desktop: %2 commits": "Nytt bygge av %1, ditt skrivbord: %2 incheckningar",
     "New kernel: %1": "Ny kärna: %1",
     "No sizes known yet": "Inga storlekar kända än",
-    "One commit since the previous build.": "En incheckning sedan förra bygget.",
-    "The commits say:": "Incheckningarna säger:"
+    "One commit since the previous build.": "En incheckning sedan förra bygget."
 }

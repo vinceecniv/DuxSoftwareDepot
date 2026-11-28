@@ -442,7 +442,9 @@ TYPE_RANK = {"security": 3, "bugfix": 2, "enhancement": 1}
 
 
 def run_advisories(names):
-    """{name: {type, severity, ids}} for the packages that have an advisory.
+    """{name: {type, severity, ids, notes}} for the packages that have an
+    advisory; notes: {evr: the update's description}, what the distribution
+    wrote about each version it pushed.
 
     Read-only and cache-only, so it needs no root and no network.
     """
@@ -462,6 +464,7 @@ def run_advisories(names):
 
     wanted = set(names)
     out = {}
+    texts = {}
     for adv in libdnf5.advisory.AdvisoryQuery(base):
         adv_type = (adv.get_type() or "").lower()
         severity = (adv.get_severity() or "").lower()
@@ -475,6 +478,9 @@ def run_advisories(names):
                 name = pkg.get_name()
                 if name not in wanted:
                     continue
+                text = (adv.get_description() or "").strip()
+                if text:
+                    texts.setdefault(name, {})[pkg.get_evr()] = text[:3000]
                 current = out.get(name)
                 # Keep the most serious advisory a package appears in: one
                 # security fix among five enhancements is what matters
@@ -486,6 +492,9 @@ def run_advisories(names):
                     for cve in ids:
                         if cve not in current["ids"]:
                             current["ids"].append(cve)
+    for name, by_evr in texts.items():
+        if name in out:
+            out[name]["notes"] = by_evr
     emit({"event": "advisories", "packages": out})
     emit({"event": "done", "ok": True, "failed": []})
     return 0

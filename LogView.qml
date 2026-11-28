@@ -67,6 +67,23 @@ Item {
         return Tr.t("%1 updated to %2").arg(l.name).arg(short(l.to));
     }
 
+    // The edition of the run a log entry records, or 0: dated at the run's
+    // start, the entry at its end (edition.py's same_run)
+    function editionFor(entry) {
+        if (!entry || (entry.type !== "update" && entry.type !== "update-failed"))
+            return 0;
+        const ts = entry.ts > 1e11 ? Math.floor(entry.ts / 1000) : entry.ts;
+        let best = 0, gap = 600;
+        for (const e of editions) {
+            const d = Math.min(Math.abs(e.ts + (e.duration || 0) - ts), Math.abs(e.ts - ts));
+            if (e.edition && d < gap) {
+                gap = d;
+                best = e.ts;
+            }
+        }
+        return best;
+    }
+
     function editionMatches(e, q) {
         if (q === "")
             return true;
@@ -1041,6 +1058,28 @@ Item {
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        // The run as the dashboard tells it, as a bar of the
+                        // chart above opens it
+                        StyledText {
+                            readonly property int editionTs: entryRow.expanded ? view.editionFor(entryRow.modelData) : 0
+                            Layout.leftMargin: 32
+                            Layout.topMargin: 2
+                            visible: editionTs > 0
+                            text: Tr.t("View in the dashboard") + " →"
+                            font.pixelSize: Theme.fontSizeSmall
+                            font.underline: editionLink.containsMouse
+                            color: Theme.primary
+
+                            MouseArea {
+                                id: editionLink
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: view.editionActivated(parent.editionTs)
                             }
                         }
                     }

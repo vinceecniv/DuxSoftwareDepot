@@ -691,7 +691,6 @@
     "bug fix": "错误修复",
     "by relevance": "按相关性",
     "checked on this system": "已在此系统上检查",
-    "collecting notes…": "正在收集说明…",
     "critical": "严重",
     "done": "完成",
     "download": "下载",
@@ -779,8 +778,6 @@
     "The distribution marks it as a security update, rated %1.": "发行版将其标记为安全更新，等级 %1。",
     "The last run updated %1 packages in %2 projects, %3.": "上一轮更新了 %2 个项目中的 %1 个软件包，%3。",
     "The new kernel is used after a restart.": "新内核在重启后使用。",
-    "The packager writes:": "打包者写道：",
-    "The project writes:": "项目写道：",
     "Update for %1, which you opened %2×": "%1 的更新，你打开过 %2×",
     "Updating %1 packages in %2 projects.": "正在更新 %2 个项目中的 %1 个软件包。",
     "You have not opened it via the launcher.": "你没有通过启动器打开过它。",
@@ -788,6 +785,5 @@
     "New build of %1, your desktop: %2 commits": "%1 的新构建，你的桌面：%2 个提交",
     "New kernel: %1": "新内核：%1",
     "No sizes known yet": "尚不知道大小",
-    "One commit since the previous build.": "自上次构建以来有 1 个提交。",
-    "The commits say:": "提交说明："
+    "One commit since the previous build.": "自上次构建以来有 1 个提交。"
 }

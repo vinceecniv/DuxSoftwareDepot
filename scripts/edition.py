@@ -44,7 +44,9 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -222,6 +224,47 @@ def _span(parts, a, b):
     if not starts:
         return None
     return [min(starts), max(ends) if ends else None]
+
+
+# Where a project keeps the notes for one version, when that is not a forge
+NOTES_URLS = {
+    "firefox": "https://www.mozilla.org/firefox/{v}/releasenotes/",
+    "thunderbird": "https://www.thunderbird.net/thunderbird/{v}/releasenotes/",
+}
+
+
+def advisory_lines(advisories, names, to):
+    """What the distribution wrote when it pushed this version (the update's
+    description in its updateinfo), as lines: before a package is installed
+    its changelog is not on this machine, and this is."""
+    want = re.sub(r"^\d+:", "", to or "")
+    for n in names:
+        text = ((advisories.get(n) or {}).get("notes") or {}).get(want)
+        if not text:
+            continue
+        lines = []
+        for raw in text.splitlines():
+            line = raw.strip()
+            # Markdown around it: fences, headings, emphasis; the changelog
+            # entry headers ("* Mon Nov 23 2026 Name <mail> - 1.2-1")
+            if not line or line.startswith("```") or line.startswith("#"):
+                continue
+            if re.match(r"^\* \w{3} \w{3} +\d+ \d{4}\b", line):
+                continue
+            if re.match(r"^automatic update for\b", line, re.I):
+                continue
+            # A rule between the parts of a combined update
+            if re.fullmatch(r"[-—–_=*~\s]{3,}", line):
+                continue
+            line = re.sub(r"^[-*•]\s+", "", line).replace("**", "").strip()
+            # The same sentence for every version it bundles ("The 7.3.5
+            # stable kernel update contains …"): only the first, the newest
+            shape = re.sub(r"\d+", "#", line)
+            if line and all(re.sub(r"\d+", "#", l) != shape for l in lines):
+                lines.append(line)
+        if lines:
+            return lines
+    return []
 
 
 def _severity(advisories, names):
@@ -652,6 +695,12 @@ def build(run, be=None, usage=None, now=None, history=None, files=None, sources=
             # Chromium's lists two hundred
             note_cves = sorted({c.upper() for l in every for c in CVE_RE.findall(l)})
             note_src = "changelog" if lines else ""
+        # Not installed yet: what the distribution wrote with the update
+        if not lines and facts["kind"] in ("system", ""):
+            every = advisory_lines(advisories, names, lead.get("to"))
+            lines = every[:NOTES_MAX]
+            note_cves = sorted({c.upper() for l in every for c in CVE_RE.findall(l)})
+            note_src = "advisory" if lines else ""
         t = {"dl": _span(parts, "d0", "d1"), "inst": _span(parts, "i0", "i1")}
         # The generic span is for passes that report no phases
         t["work"] = None if t["dl"] or t["inst"] else _span(parts, "w0", "w1")
@@ -670,7 +719,8 @@ def build(run, be=None, usage=None, now=None, history=None, files=None, sources=
             "t": t,
             "facts": facts,
             "score": score_parts, "rank": total,
-            "notes": lines, "notesFrom": note_src, "notesUrl": "",
+            "notes": lines, "notesFrom": note_src,
+            "notesUrl": NOTES_URLS[source].format(v=evr_version(lead.get("to"))) if source in NOTES_URLS and lead.get("to") else "",
             "noteCves": note_cves,
             "routine": st["id"] in routine and facts["jump"] == "git",
         })
@@ -830,17 +880,43 @@ def after(ed, be=None, files=None, reboot=None, stale=None, started=None, usage=
     return ed
 
 
+def after_outdated(ed, btime=None):
+    """Checks made before this boot: a reboot since has settled what they
+    said (the restart, the services, the processes), so they are made again."""
+    btime = _boot_time(_test_hook("DSD_PROC") or "/proc") if btime is None else btime
+    at = (ed.get("after") or {}).get("at") or 0
+    return bool(at and btime and at < btime and not ed.get("replay"))
+
+
 # ── notes: from the project itself ───────────────────────────────────────────
 
-def fetch_notes(ed, limit=ONLINE_STORIES, fetch=None):
+NOTE_FIELDS = ("notes", "noteLinks", "notesDate", "notesFrom", "notesUrl", "notesMore")
+
+
+def fetch_notes(ed, limit=ONLINE_STORIES, fetch=None, progress=None):
     """For the top stories without notes: the release notes the project
     published on GitHub for this version, or the commits between two git
-    builds. enrich.py's forge code, with its cache."""
+    builds. enrich.py's forge code, with its cache. The projects are asked
+    at the same time: each answer is mostly waiting on the network.
+    `progress` hears of each story when it is asked for and when it is in,
+    with what it got."""
     fetch = fetch or cached_forge_notes
     wanted = [s for s in ed["stories"] if (not s["notes"] or (thin(s["notes"]) and s["notesFrom"] != "release"))
               and s["status"] != "error" and s["facts"]["kind"] in ("system", "") and s["notesFrom"] not in ("commits",)][:limit]
-    for s in wanted:
-        got = fetch(s["source"], s["packages"], s["from"], s["to"])
+    lock = threading.Lock()
+    done = [0]
+
+    def say(msg):
+        if progress:
+            with lock:
+                progress(msg)
+
+    def one(s):
+        say({"notes": "fetching", "id": s["id"], "done": done[0], "total": len(wanted)})
+        try:
+            got = fetch(s["source"], s["packages"], s["from"], s["to"])
+        except Exception:
+            got = None
         if got and got.get("lines"):
             # A packager's own line stays above what the project said: it
             # names the CVEs a version was taken for
@@ -855,7 +931,26 @@ def fetch_notes(ed, limit=ONLINE_STORIES, fetch=None):
             s["notesUrl"] = got.get("url", "")
             if got.get("more"):
                 s["notesMore"] = got["more"]
+        with lock:
+            done[0] += 1
+            n = done[0]
+        say(dict({"notes": "got", "id": s["id"], "done": n, "total": len(wanted)},
+                 story={k: s[k] for k in NOTE_FIELDS if k in s}))
+
+    say({"notes": "start", "ids": [s["id"] for s in wanted]})
+    if wanted:
+        with ThreadPoolExecutor(max_workers=len(wanted)) as pool:
+            list(pool.map(one, wanted))
     return recount(ed)
+
+
+def _progress_line(msg):
+    """One progress line on stderr: the window reads them as they come."""
+    try:
+        sys.stderr.write(json.dumps(msg, ensure_ascii=False) + "\n")
+        sys.stderr.flush()
+    except OSError:
+        pass
 
 
 # Projects whose package points at a website rather than at the repository
@@ -919,30 +1014,50 @@ class RateLimited(Exception):
         self.until = until
 
 
+# The cache is one file, read and written whole: the projects asked at the
+# same time take turns with it, or one answer would write over another
+_NOTES_CACHE_LOCK = threading.Lock()
+
+
 def cached_forge_notes(source, packages, old, new, now=None, fetch=None):
     now = now or time.time()
     fetch = fetch or _forge_notes
-    cache = _notes_cache()
-    if cache.get("_blockedUntil", 0) > now:
-        return None
     key = "%s|%s|%s" % (source, old, new)
-    hit = cache.get(key)
-    if hit and hit.get("v") == NOTES_CACHE_VERSION:
-        days = NOTES_CACHE_DAYS.get(hit.get("kind", ""), 1)
-        if days is None or now - hit.get("at", 0) < days * 86400:
-            return hit if hit.get("lines") else None
+    with _NOTES_CACHE_LOCK:
+        cache = _notes_cache()
+        if cache.get("_blockedUntil", 0) > now:
+            return None
+        hit = cache.get(key)
+        if hit and hit.get("v") == NOTES_CACHE_VERSION:
+            days = NOTES_CACHE_DAYS.get(hit.get("kind", ""), 1)
+            if days is None or now - hit.get("at", 0) < days * 86400:
+                return hit if hit.get("lines") else None
     try:
         got = fetch(source, packages, old, new)
     except RateLimited as e:
-        cache["_blockedUntil"] = e.until or now + 3600
-        _notes_cache_save(cache)
+        with _NOTES_CACHE_LOCK:
+            cache = _notes_cache()
+            cache["_blockedUntil"] = e.until or now + 3600
+            _notes_cache_save(cache)
         return None
     entry = dict(got or {"lines": [], "kind": ""})
     entry["at"] = int(now)
     entry["v"] = NOTES_CACHE_VERSION
-    cache[key] = entry
-    _notes_cache_save(cache)
+    with _NOTES_CACHE_LOCK:
+        cache = _notes_cache()
+        cache[key] = entry
+        _notes_cache_save(cache)
     return entry if entry.get("lines") else None
+
+
+def cached_notes_only(source, packages, old, new):
+    """What the forge said last time, however old, without asking it: the
+    quick first reading of what is pending shows that at once, and the pass
+    with the network brings it up to date."""
+    hit = _notes_cache().get("%s|%s|%s" % (source, old, new))
+    if hit and hit.get("v") == NOTES_CACHE_VERSION and hit.get("lines"):
+        return hit
+    return None
 
 
 def _forge_notes(source, packages, old, new):
@@ -1175,6 +1290,16 @@ def resume(entry):
         pass
     ed = build(run)
     save(ed)
+    # The window may have asked for the newest run before this came in, and
+    # made one from the log entry: the same run without its measurements,
+    # and dated later, so it would pass for the newest. This one replaces it.
+    for other in load_editions():
+        if other["ts"] != ed["ts"] and other["ts"] >= ed["ts"] and not other.get("rate") \
+                and same_run(other, logged["ts"]):
+            try:
+                os.remove(os.path.join(editions_dir(), "%d.json" % other["ts"]))
+            except OSError:
+                pass
     return ed
 
 
@@ -1209,8 +1334,9 @@ def main():
         ed = build(run)
         # A preview can ask for the projects' own notes too: what is ready
         # to install is worth reading about before it is installed
-        if cmd == "preview" and "notes" in sys.argv[2:]:
-            fetch_notes(ed)
+        if cmd == "preview":
+            online = "notes" in sys.argv[2:]
+            fetch_notes(ed, fetch=None if online else cached_notes_only, progress=_progress_line if online else None)
         if cmd == "build":
             save(ed)
         json.dump(ed, sys.stdout, ensure_ascii=False)
@@ -1227,11 +1353,12 @@ def main():
         if ed is None:
             print("{}")
             return 1
-        if cmd == "after":
+        # The newest edition's checks are looked at again once per boot
+        if cmd == "after" or (cmd == "show" and which == "latest" and after_outdated(ed)):
             after(ed)
             save(ed)
         elif cmd == "notes":
-            fetch_notes(ed)
+            fetch_notes(ed, progress=_progress_line)
             save(ed)
         json.dump(ed, sys.stdout, ensure_ascii=False)
         return 0

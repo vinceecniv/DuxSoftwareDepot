@@ -2693,7 +2693,10 @@ Item {
                 ListView {
                     id: feed
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(520, contentHeight)
+                    // As tall as the window leaves room for, the card's own
+                    // header taken off: scrolled to, it shows as many
+                    // updates as fit, never fewer than it used to
+                    Layout.preferredHeight: Math.min(contentHeight, Math.max(520, flick.height - 120))
                     clip: true
                     spacing: Theme.spacingS
                     model: dash.feedIds

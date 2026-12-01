@@ -53,8 +53,20 @@ sys.path.insert(0, HERE)
 
 FORMAT = 1
 # The stories a run's notes are fetched for: the ones on top, which are the
-# ones read. GitHub answers 60 unauthenticated requests an hour.
+# ones read. GitHub answers 60 unauthenticated requests an hour, so without a
+# login this stays small. With one it answers 5000, and a run of 190 updates
+# in 79 projects left most of them on the packager's "Update to 2.62.2
+# upstream release" — which says nothing the version line does not.
 ONLINE_STORIES = 8
+ONLINE_STORIES_LOGGED_IN = 40
+
+
+def online_stories():
+    try:
+        import enrich
+        return ONLINE_STORIES_LOGGED_IN if enrich._github_token() else ONLINE_STORIES
+    except Exception:
+        return ONLINE_STORIES
 NOTES_MAX = 12
 # A git build that came along in two of the three editions before is
 # routine: it keeps a place in the list, not on top of it
@@ -927,7 +939,7 @@ def after_outdated(ed, btime=None):
 NOTE_FIELDS = ("notes", "noteLinks", "notesDate", "notesFrom", "notesUrl", "notesMore")
 
 
-def fetch_notes(ed, limit=ONLINE_STORIES, fetch=None, progress=None):
+def fetch_notes(ed, limit=None, fetch=None, progress=None):
     """For the top stories without notes: the release notes the project
     published on GitHub for this version, or the commits between two git
     builds. enrich.py's forge code, with its cache. The projects are asked
@@ -935,6 +947,10 @@ def fetch_notes(ed, limit=ONLINE_STORIES, fetch=None, progress=None):
     `progress` hears of each story when it is asked for and when it is in,
     with what it got."""
     fetch = fetch or cached_forge_notes
+    # Only the pass that goes to the network is bounded by what GitHub allows;
+    # reading the cache costs nothing, so it is not
+    if limit is None:
+        limit = len(ed["stories"]) if fetch is cached_notes_only else online_stories()
     wanted = [s for s in ed["stories"] if (not s["notes"] or (thin(s["notes"]) and s["notesFrom"] != "release"))
               and s["status"] != "error" and s["facts"]["kind"] in ("system", "") and s["notesFrom"] not in ("commits",)][:limit]
     lock = threading.Lock()
@@ -1010,7 +1026,13 @@ def thin(lines):
 # commits between two builds never change; a project's releases are asked
 # again after a day, a question that failed after an hour. When GitHub says
 # the hour is used up, nothing is asked until it says it starts again.
-NOTES_CACHE_DAYS = {"commits": None, "release": 1, "": 1 / 24}
+# How long an answer stands. "" is the answer "this project published
+# nothing for this version", and that was kept for an hour — so every check
+# after that asked the same forty projects again and the dashboard sat there
+# fetching notes that were never going to be there. The version is part of
+# the key, so a new version asks again regardless; a day matches what is kept
+# for a release that was found.
+NOTES_CACHE_DAYS = {"commits": None, "release": 1, "": 1}
 # Raised when an entry gains something an older one lacks (2: each commit's
 # link; 3: the date), so the older ones are asked again once
 NOTES_CACHE_VERSION = 3

@@ -5926,6 +5926,16 @@ FloatingWindow {
                         elide: Text.ElideRight
                     }
 
+                    // How long this section has been running, at the far
+                    // end of the bar from its name
+                    StyledText {
+                        visible: win.engine.running && win.engine.phaseElapsed >= 1
+                        text: win.engine.formatClock(win.engine.phaseElapsed)
+                        font.pixelSize: Theme.fontSizeSmall
+                        font.family: Theme.monoFontFamily || "monospace"
+                        color: Theme.surfaceVariantText
+                    }
+
                     // A run that ends with failures ends in the "failed"
                     // phase, so this summary has to cover that phase too —
                     // its failure half used to be unreachable

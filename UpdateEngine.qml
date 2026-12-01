@@ -93,6 +93,15 @@ Item {
     readonly property real runRateStep: 0.25
     // [phase, seconds] each time the phase changes
     property var runPhaseLog: []
+    // How long the section on screen has been going. It counts along with
+    // the run clock while its phase is the current one, and stands still as
+    // soon as the next begins — the log holds where each one started.
+    readonly property real phaseElapsed: {
+        const log = runPhaseLog;
+        if (_runStartedAt <= 0 || !log.length)
+            return 0;
+        return Math.max(0, _runClock - log[log.length - 1][1]);
+    }
     readonly property real runElapsed: _runClock
     property real _runClock: 0
     property double _rateLastBytes: 0
@@ -437,6 +446,17 @@ Item {
     // A bare duration, for sentences that supply their own framing. Cutting
     // the word "left" out of formatEta() only worked in languages that put it
     // last, which is not most of them.
+    // A count as a stopwatch shows it: 0:42, 3:05, 1:02:33. formatDuration
+    // rounds to whole minutes and cannot show a section that takes forty
+    // seconds, which is most of them.
+    function formatClock(seconds) {
+        const s = Math.max(0, Math.floor(seconds));
+        const two = n => (n < 10 ? "0" : "") + n;
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        return h > 0 ? h + ":" + two(m) + ":" + two(s % 60) : m + ":" + two(s % 60);
+    }
+
     function formatDuration(seconds) {
         const mins = Math.max(1, Math.round(seconds / 60));
         if (mins < 60)

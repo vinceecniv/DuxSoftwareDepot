@@ -404,7 +404,10 @@ Item {
         return Date.now() - waveAt < 900;
     }
     function revealDelay(item) {
-        const p = item.mapToItem(dash, 0, 0);
+        // The wave is delayed, and a card can be gone by the time it runs
+        const p = item && item.mapToItem ? item.mapToItem(dash, 0, 0) : null;
+        if (!p)
+            return 0;
         return Math.round(Math.max(0, Math.min(560, p.y * 0.28 + p.x * 0.05)));
     }
     function reveal(item, anim) {
@@ -417,6 +420,9 @@ Item {
         // Hidden at once, started once the layout has placed it
         item.opacity = 0;
         Qt.callLater(() => {
+            // Delayed: the card can be gone before this runs
+            if (!item || !anim || !anim.restart)
+                return;
             anim.delay = dash.revealDelay(item);
             anim.restart();
         });
@@ -2056,6 +2062,12 @@ Item {
                     // at least; the rest behind "Show all"
                     readonly property int rowH: 20
                     readonly property int fit: {
+                        // Only beside a column is there a height to match. In
+                        // one column there is nothing alongside it, and taking
+                        // that column's height anyway left this card towering
+                        // over the ones above it.
+                        if (!grid.wide)
+                            return 10;
                         const room = sideColumn.implicitHeight - (implicitHeight - bodyHeight) - 28;
                         return Math.max(10, Math.floor((room + Theme.spacingS) / (rowH + Theme.spacingS)));
                     }
@@ -2428,340 +2440,366 @@ Item {
                     note: dash.checked && !dash.edition.replay ? Tr.t("checked on this system") : (dash.edition && dash.edition.replay && !dash.live && !dash.pending ? Tr.t("foreseen; a replay is not checked") : (dash.live || dash.pending ? (dash.carried.length > 0 ? "" : Tr.t("foreseen")) : Tr.t("checking…")))
                     visible: dash.edition !== null
 
-                    // Still open from the last run: checked now, so above
-                    // what is only foreseen
-                    StyledText {
-                        visible: dash.carried.length > 0
-                        text: Tr.t("Still open from the last run")
-                        font.pixelSize: Theme.fontSizeSmall - 1
-                        font.weight: Font.DemiBold
-                        color: Theme.surfaceVariantText
-                    }
-                    Repeater {
-                        model: dash.carried
-                        delegate: Rectangle {
-                            id: carry
-                            required property var modelData
-                            Layout.fillWidth: true
-                            implicitHeight: carryRow.implicitHeight + Theme.spacingS * 2
-                            radius: Theme.cornerRadius / 2
-                            color: Theme.withAlpha(Theme.warning, 0.08)
-                            RowLayout {
-                                id: carryRow
-                                anchors.fill: parent
-                                anchors.margins: Theme.spacingS
-                                spacing: Theme.spacingS
-                                Rectangle {
-                                    Layout.preferredWidth: 24
-                                    Layout.preferredHeight: 24
-                                    Layout.alignment: Qt.AlignTop
-                                    radius: 7
-                                    color: Theme.withAlpha(Theme.warning, 0.18)
-                                    DIcon {
-                                        anchors.centerIn: parent
-                                        name: carry.modelData.kind === "reboot" ? "restart_alt" : "history"
-                                        size: 15
-                                        color: Theme.warning
-                                    }
-                                }
-                                StyledText {
-                                    Layout.fillWidth: true
-                                    text: carry.modelData.text
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    color: Theme.surfaceText
-                                    wrapMode: Text.WordWrap
-                                }
-                                DButton {
-                                    visible: carry.modelData.kind === "reboot"
-                                    buttonHeight: 26
-                                    horizontalPadding: Theme.spacingM
-                                    text: dash.widgetRoot && dash.widgetRoot.confirmReboot ? Tr.t("Press again to restart") : Tr.t("Restart")
-                                    backgroundColor: Ui.buttonFill("filled", false)
-                                    textColor: Ui.buttonInk("filled")
-                                    onClicked: dash.widgetRoot.requestReboot()
-                                }
-                                // Closed and opened again; asked twice, since
-                                // unsaved work in it would be lost
-                                DButton {
-                                    id: carryRestart
-                                    property bool armed: false
-                                    visible: carry.modelData.kind === "stale" && (carry.modelData.shell || carry.modelData.desktopId !== "")
-                                    buttonHeight: 26
-                                    horizontalPadding: Theme.spacingM
-                                    text: carry.modelData.shell ? Tr.t("Restart the shell") : (armed ? Tr.t("Press again: unsaved work is lost") : Tr.t("Restart %1").arg(carry.modelData.name))
-                                    backgroundColor: Ui.buttonFill("filled", false)
-                                    textColor: Ui.buttonInk("filled")
-                                    onClicked: {
-                                        if (carry.modelData.shell) {
-                                            Quickshell.execDetached(["dms", "restart"]);
-                                            return;
-                                        }
-                                        if (!armed) {
-                                            armed = true;
-                                            carryDisarm.restart();
-                                            return;
-                                        }
-                                        armed = false;
-                                        dash.restartApp(carry.modelData.pids || [], carry.modelData.desktopId);
-                                        // Looked up again once it has had time to go
-                                        carryProbe.restart();
-                                    }
-                                    Timer {
-                                        id: carryDisarm
-                                        interval: 4000
-                                        onTriggered: carryRestart.armed = false
-                                    }
-                                    Timer {
-                                        id: carryProbe
-                                        interval: 4000
-                                        onTriggered: dash.probeStale()
-                                    }
-                                }
-                                DButton {
-                                    visible: carry.modelData.kind === "stale"
-                                    buttonHeight: 26
-                                    horizontalPadding: Theme.spacingM
-                                    text: Tr.t("Later")
-                                    backgroundColor: Ui.buttonFill("tonal", false)
-                                    textColor: Ui.buttonInk("tonal")
-                                    onClicked: {
-                                        const d = Object.assign({}, dash.dismissed);
-                                        d["carried/" + carry.modelData.kind + "/" + (carry.modelData.id || "")] = true;
-                                        dash.dismissed = d;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    StyledText {
-                        visible: dash.carried.length > 0 && !dash.checked
-                        Layout.topMargin: Theme.spacingS
-                        text: Tr.t("Foreseen for these updates")
-                        font.pixelSize: Theme.fontSizeSmall - 1
-                        font.weight: Font.DemiBold
-                        color: Theme.surfaceVariantText
-                    }
-
-                    Repeater {
-                        model: dash.checked ? [] : dash.predictions()
-                        delegate: Rectangle {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            implicitHeight: predRow.implicitHeight + Theme.spacingS * 2
-                            radius: Theme.cornerRadius / 2
-                            color: Theme.withAlpha(Theme.surfaceText, 0.04)
-                            RowLayout {
-                                id: predRow
-                                anchors.fill: parent
-                                anchors.margins: Theme.spacingS
-                                spacing: Theme.spacingS
-                                Rectangle {
-                                    Layout.preferredWidth: 24
-                                    Layout.preferredHeight: 24
-                                    radius: 7
-                                    color: Theme.withAlpha(Theme.tertiary, 0.18)
-                                    DIcon {
-                                        anchors.centerIn: parent
-                                        name: parent.parent.parent.modelData.kind === "calm" ? "check" : (parent.parent.parent.modelData.kind === "reboot" ? "restart_alt" : (parent.parent.parent.modelData.kind === "relogin" ? "logout" : "autorenew"))
-                                        size: 15
-                                        color: parent.parent.parent.modelData.kind === "calm" ? Theme.success : Theme.tertiary
-                                    }
-                                }
-                                StyledText {
-                                    Layout.fillWidth: true
-                                    text: parent.parent.modelData.text
-                                    font.pixelSize: Theme.fontSizeSmall
-                                    color: Theme.surfaceText
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-                        }
-                    }
-                    StyledText {
-                        visible: false
+                    // What is still open can run to a dozen entries; past the height
+                    // below it scrolls, the way the security card does, instead of
+                    // stretching the page and the column beside it
+                    DFlickable {
+                        id: afterView
                         Layout.fillWidth: true
-                        text: Tr.t("Nothing in these updates asks for a restart or for logging in again.")
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
-                        wrapMode: Text.WordWrap
-                    }
-
-                    Repeater {
-                        // What asks for something first; "no restart needed" last,
-                        // and only said when nothing else does
-                        model: {
-                            const open = dash.afterChecks.filter(c => !dash.dismissed[c.kind + "/" + (c.story || c.unit || "")]);
-                            const calm = c => (c.kind === "reboot" && !c.needed) || (c.kind === "service" && c.restarted);
-                            // What asks something of you, then what is fine, then
-                            // the tidy-up tips
-                            const tip = c => c.kind === "unused";
-                            return open.filter(c => !calm(c) && !tip(c)).concat(open.filter(calm), open.filter(tip));
+                        Layout.preferredHeight: Math.min(afterCol.implicitHeight, 320)
+                        contentHeight: afterCol.implicitHeight
+                        clip: true
+                        interactive: contentHeight > height
+                        WheelHandler {
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onWheel: event => dash.wheelWithin(afterView, [dash.page], event, afterPanel)
+                            onActiveChanged: if (!active) dash.wheelEnd()
                         }
-                        delegate: Rectangle {
-                            id: act
-                            required property var modelData
-                            readonly property var story: dash.stories.find(s => s.id === modelData.story) || null
-                            readonly property string name: story ? story.name : ""
-                            readonly property bool good: (modelData.kind === "reboot" && !modelData.needed) || (modelData.kind === "service" && modelData.restarted)
-                            readonly property bool warn: !good && modelData.kind !== "unused"
-                            Layout.fillWidth: true
-                            implicitHeight: actRow.implicitHeight + Theme.spacingS * 2
-                            radius: Theme.cornerRadius / 2
-                            color: Theme.withAlpha(Theme.surfaceText, 0.04)
+                        Component.onCompleted: {
+                            Ui.softenScrollbar(afterView);
+                            Ui.ownWheel(afterView);
+                        }
+                        ColumnLayout {
+                            id: afterCol
+                            width: afterView.width
+                            spacing: Theme.spacingS
 
-                            RowLayout {
-                                id: actRow
-                                anchors.fill: parent
-                                anchors.margins: Theme.spacingS
-                                spacing: Theme.spacingS
-
-                                Rectangle {
-                                    Layout.preferredWidth: 24
-                                    Layout.preferredHeight: 24
-                                    Layout.alignment: Qt.AlignTop
-                                    radius: 7
-                                    color: act.good ? Theme.success : (act.warn ? Theme.warning : Theme.withAlpha(Theme.surfaceText, 0.25))
-                                    DIcon {
-                                        anchors.centerIn: parent
-                                        name: act.good ? "check" : (act.modelData.kind === "unused" ? "help" : "restart_alt")
-                                        size: 15
-                                        color: Ui.onColor(parent.color)
-                                    }
-                                }
-
-                                ColumnLayout {
+                            // Still open from the last run: checked now, so above
+                            // what is only foreseen
+                            StyledText {
+                                visible: dash.carried.length > 0
+                                text: Tr.t("Still open from the last run")
+                                font.pixelSize: Theme.fontSizeSmall - 1
+                                font.weight: Font.DemiBold
+                                color: Theme.surfaceVariantText
+                            }
+                            Repeater {
+                                model: dash.carried
+                                delegate: Rectangle {
+                                    id: carry
+                                    required property var modelData
                                     Layout.fillWidth: true
-                                    spacing: 1
-                                    StyledText {
-                                        Layout.fillWidth: true
-                                        text: {
-                                            const c = act.modelData;
-                                            switch (c.kind) {
-                                            case "reboot":
-                                                return c.needed ? Tr.t("A restart is needed") : Tr.t("No restart of the computer needed");
-                                            case "service":
-                                                return c.restarted ? Tr.t("%1 already runs the new version").arg(c.unit.replace(/\.service$/, "")) : Tr.t("%1 still runs the old version").arg(c.unit.replace(/\.service$/, ""));
-                                            case "stale":
-                                                return Tr.t("%1 still runs the previous version").arg(act.name);
-                                            case "unused":
-                                                return Tr.t("%1 is never opened from the launcher").arg(act.name);
+                                    implicitHeight: carryRow.implicitHeight + Theme.spacingS * 2
+                                    radius: Theme.cornerRadius / 2
+                                    color: Theme.withAlpha(Theme.warning, 0.08)
+                                    RowLayout {
+                                        id: carryRow
+                                        anchors.fill: parent
+                                        anchors.margins: Theme.spacingS
+                                        spacing: Theme.spacingS
+                                        Rectangle {
+                                            Layout.preferredWidth: 24
+                                            Layout.preferredHeight: 24
+                                            Layout.alignment: Qt.AlignTop
+                                            radius: 7
+                                            color: Theme.withAlpha(Theme.warning, 0.18)
+                                            DIcon {
+                                                anchors.centerIn: parent
+                                                name: carry.modelData.kind === "reboot" ? "restart_alt" : "history"
+                                                size: 15
+                                                color: Theme.warning
                                             }
-                                            return "";
                                         }
-                                        font.pixelSize: Theme.fontSizeSmall
-                                        font.weight: Font.Medium
-                                        color: Theme.surfaceText
-                                        wrapMode: Text.WordWrap
-                                    }
-                                    StyledText {
-                                        Layout.fillWidth: true
-                                        text: {
-                                            const c = act.modelData;
-                                            switch (c.kind) {
-                                            case "reboot":
-                                                return c.needed ? Tr.t("Something the system runs on was updated.") : Tr.t("No kernel, core library or system service asks for it.");
-                                            case "service":
-                                                return c.restarted ? Tr.t("Restarted by itself at %1.").arg(new Date(c.at * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)) : Tr.t("It picks up the new version when it restarts, or at the next boot.");
-                                            case "stale":
-                                                if (c.role === "desktop")
-                                                    return Tr.t("The new version starts when you log out and back in.");
-                                                return Tr.t("Open since %1. Restart it to use the new version.").arg(dash.when(c.since));
-                                            case "unused":
-                                                // A tip, not a consequence: what keeping it costs
-                                                return c.cves > 0 ? Tr.t("Updated anyway, with %1 security fixes. Remove it if you do not need it.").arg(c.cves) : (c.bytes > 1e6 ? Tr.t("Updated anyway: %1. Remove it if you do not need it.").arg(dash.bytes(c.bytes)) : Tr.t("Updated anyway. Remove it if you do not need it."));
+                                        StyledText {
+                                            Layout.fillWidth: true
+                                            text: carry.modelData.text
+                                            font.pixelSize: Theme.fontSizeSmall
+                                            color: Theme.surfaceText
+                                            wrapMode: Text.WordWrap
+                                        }
+                                        DButton {
+                                            visible: carry.modelData.kind === "reboot"
+                                            buttonHeight: 26
+                                            horizontalPadding: Theme.spacingM
+                                            text: dash.widgetRoot && dash.widgetRoot.confirmReboot ? Tr.t("Press again to restart") : Tr.t("Restart")
+                                            backgroundColor: Ui.buttonFill("filled", false)
+                                            textColor: Ui.buttonInk("filled")
+                                            onClicked: dash.widgetRoot.requestReboot()
+                                        }
+                                        // Closed and opened again; asked twice, since
+                                        // unsaved work in it would be lost
+                                        DButton {
+                                            id: carryRestart
+                                            property bool armed: false
+                                            visible: carry.modelData.kind === "stale" && (carry.modelData.shell || carry.modelData.desktopId !== "")
+                                            buttonHeight: 26
+                                            horizontalPadding: Theme.spacingM
+                                            text: carry.modelData.shell ? Tr.t("Restart the shell") : (armed ? Tr.t("Press again: unsaved work is lost") : Tr.t("Restart %1").arg(carry.modelData.name))
+                                            backgroundColor: Ui.buttonFill("filled", false)
+                                            textColor: Ui.buttonInk("filled")
+                                            onClicked: {
+                                                if (carry.modelData.shell) {
+                                                    Quickshell.execDetached(["dms", "restart"]);
+                                                    return;
+                                                }
+                                                if (!armed) {
+                                                    armed = true;
+                                                    carryDisarm.restart();
+                                                    return;
+                                                }
+                                                armed = false;
+                                                dash.restartApp(carry.modelData.pids || [], carry.modelData.desktopId);
+                                                // Looked up again once it has had time to go
+                                                carryProbe.restart();
                                             }
-                                            return "";
+                                            Timer {
+                                                id: carryDisarm
+                                                interval: 4000
+                                                onTriggered: carryRestart.armed = false
+                                            }
+                                            Timer {
+                                                id: carryProbe
+                                                interval: 4000
+                                                onTriggered: dash.probeStale()
+                                            }
                                         }
-                                        font.pixelSize: Theme.fontSizeSmall - 1
-                                        color: Theme.surfaceVariantText
-                                        wrapMode: Text.WordWrap
-                                    }
-                                }
-
-                                DButton {
-                                    Layout.alignment: Qt.AlignTop
-                                    visible: act.modelData.kind === "reboot" && act.modelData.needed && dash.widgetRoot !== null
-                                    buttonHeight: 26
-                                    horizontalPadding: Theme.spacingM
-                                    text: dash.widgetRoot && dash.widgetRoot.confirmReboot ? Tr.t("Press again to restart") : Tr.t("Restart")
-                                    backgroundColor: Ui.buttonFill("filled", false)
-                                    textColor: Ui.buttonInk("filled")
-                                    onClicked: dash.widgetRoot.requestReboot()
-                                }
-                                DButton {
-                                    Layout.alignment: Qt.AlignTop
-                                    visible: act.modelData.kind === "unused" && act.story !== null && dash.showInstalled !== null
-                                    buttonHeight: 26
-                                    horizontalPadding: Theme.spacingM
-                                    text: Tr.t("Show")
-                                    backgroundColor: Ui.buttonFill("tonal", false)
-                                    textColor: Ui.buttonInk("tonal")
-                                    onClicked: dash.showInstalled(act.story.source)
-                                }
-                                // The thing to do: restart the shell, or the app
-                                // (closed and opened again; asked twice, since
-                                // unsaved work in it would be lost)
-                                DButton {
-                                    id: restartApp
-                                    Layout.alignment: Qt.AlignTop
-                                    property bool armed: false
-                                    readonly property bool shell: act.story !== null && /^system\/(dms|quickshell)$/.test(act.story.id)
-                                    readonly property string desktopId: act.story && ((act.story.facts || {}).desktopIds || []).length ? act.story.facts.desktopIds[0] : ""
-                                    visible: act.modelData.kind === "stale" && act.modelData.role !== "desktop" && (shell || desktopId !== "")
-                                    buttonHeight: 26
-                                    horizontalPadding: Theme.spacingM
-                                    text: shell ? Tr.t("Restart the shell") : (armed ? Tr.t("Press again: unsaved work is lost") : Tr.t("Restart %1").arg(act.name))
-                                    backgroundColor: Ui.buttonFill("filled", false)
-                                    textColor: Ui.buttonInk("filled")
-                                    onClicked: {
-                                        if (shell) {
-                                            Quickshell.execDetached(["dms", "restart"]);
-                                            return;
+                                        DButton {
+                                            visible: carry.modelData.kind === "stale"
+                                            buttonHeight: 26
+                                            horizontalPadding: Theme.spacingM
+                                            text: Tr.t("Later")
+                                            backgroundColor: Ui.buttonFill("tonal", false)
+                                            textColor: Ui.buttonInk("tonal")
+                                            onClicked: {
+                                                const d = Object.assign({}, dash.dismissed);
+                                                d["carried/" + carry.modelData.kind + "/" + (carry.modelData.id || "")] = true;
+                                                dash.dismissed = d;
+                                            }
                                         }
-                                        if (!armed) {
-                                            armed = true;
-                                            return;
-                                        }
-                                        armed = false;
-                                        dash.restartApp(act.modelData.pids || [], desktopId);
-                                        const d = Object.assign({}, dash.dismissed);
-                                        d[act.modelData.kind + "/" + (act.modelData.story || "")] = true;
-                                        dash.dismissed = d;
-                                    }
-                                }
-                                DButton {
-                                    Layout.alignment: Qt.AlignTop
-                                    visible: act.modelData.kind === "stale" || act.modelData.kind === "unused"
-                                    buttonHeight: 26
-                                    horizontalPadding: Theme.spacingM
-                                    text: Tr.t("Later")
-                                    backgroundColor: Ui.buttonFill("tonal", false)
-                                    textColor: Ui.buttonInk("tonal")
-                                    onClicked: {
-                                        const d = Object.assign({}, dash.dismissed);
-                                        d[act.modelData.kind + "/" + (act.modelData.story || act.modelData.unit || "")] = true;
-                                        dash.dismissed = d;
                                     }
                                 }
                             }
+                            StyledText {
+                                visible: dash.carried.length > 0 && !dash.checked
+                                Layout.topMargin: Theme.spacingS
+                                text: Tr.t("Foreseen for these updates")
+                                font.pixelSize: Theme.fontSizeSmall - 1
+                                font.weight: Font.DemiBold
+                                color: Theme.surfaceVariantText
+                            }
+
+                            Repeater {
+                                model: dash.checked ? [] : dash.predictions()
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    implicitHeight: predRow.implicitHeight + Theme.spacingS * 2
+                                    radius: Theme.cornerRadius / 2
+                                    color: Theme.withAlpha(Theme.surfaceText, 0.04)
+                                    RowLayout {
+                                        id: predRow
+                                        anchors.fill: parent
+                                        anchors.margins: Theme.spacingS
+                                        spacing: Theme.spacingS
+                                        Rectangle {
+                                            Layout.preferredWidth: 24
+                                            Layout.preferredHeight: 24
+                                            radius: 7
+                                            color: Theme.withAlpha(Theme.tertiary, 0.18)
+                                            DIcon {
+                                                anchors.centerIn: parent
+                                                name: parent.parent.parent.modelData.kind === "calm" ? "check" : (parent.parent.parent.modelData.kind === "reboot" ? "restart_alt" : (parent.parent.parent.modelData.kind === "relogin" ? "logout" : "autorenew"))
+                                                size: 15
+                                                color: parent.parent.parent.modelData.kind === "calm" ? Theme.success : Theme.tertiary
+                                            }
+                                        }
+                                        StyledText {
+                                            Layout.fillWidth: true
+                                            text: parent.parent.modelData.text
+                                            font.pixelSize: Theme.fontSizeSmall
+                                            color: Theme.surfaceText
+                                            wrapMode: Text.WordWrap
+                                        }
+                                    }
+                                }
+                            }
+                            StyledText {
+                                visible: false
+                                Layout.fillWidth: true
+                                text: Tr.t("Nothing in these updates asks for a restart or for logging in again.")
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.surfaceVariantText
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Repeater {
+                                // What asks for something first; "no restart needed" last,
+                                // and only said when nothing else does
+                                model: {
+                                    const open = dash.afterChecks.filter(c => !dash.dismissed[c.kind + "/" + (c.story || c.unit || "")]);
+                                    const calm = c => (c.kind === "reboot" && !c.needed) || (c.kind === "service" && c.restarted);
+                                    // What asks something of you, then what is fine, then
+                                    // the tidy-up tips
+                                    const tip = c => c.kind === "unused";
+                                    return open.filter(c => !calm(c) && !tip(c)).concat(open.filter(calm), open.filter(tip));
+                                }
+                                delegate: Rectangle {
+                                    id: act
+                                    required property var modelData
+                                    readonly property var story: dash.stories.find(s => s.id === modelData.story) || null
+                                    readonly property string name: story ? story.name : ""
+                                    readonly property bool good: (modelData.kind === "reboot" && !modelData.needed) || (modelData.kind === "service" && modelData.restarted)
+                                    readonly property bool warn: !good && modelData.kind !== "unused"
+                                    Layout.fillWidth: true
+                                    implicitHeight: actRow.implicitHeight + Theme.spacingS * 2
+                                    radius: Theme.cornerRadius / 2
+                                    color: Theme.withAlpha(Theme.surfaceText, 0.04)
+
+                                    RowLayout {
+                                        id: actRow
+                                        anchors.fill: parent
+                                        anchors.margins: Theme.spacingS
+                                        spacing: Theme.spacingS
+
+                                        Rectangle {
+                                            Layout.preferredWidth: 24
+                                            Layout.preferredHeight: 24
+                                            Layout.alignment: Qt.AlignTop
+                                            radius: 7
+                                            color: act.good ? Theme.success : (act.warn ? Theme.warning : Theme.withAlpha(Theme.surfaceText, 0.25))
+                                            DIcon {
+                                                anchors.centerIn: parent
+                                                name: act.good ? "check" : (act.modelData.kind === "unused" ? "help" : "restart_alt")
+                                                size: 15
+                                                color: Ui.onColor(parent.color)
+                                            }
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                text: {
+                                                    const c = act.modelData;
+                                                    switch (c.kind) {
+                                                    case "reboot":
+                                                        return c.needed ? Tr.t("A restart is needed") : Tr.t("No restart of the computer needed");
+                                                    case "service":
+                                                        return c.restarted ? Tr.t("%1 already runs the new version").arg(c.unit.replace(/\.service$/, "")) : Tr.t("%1 still runs the old version").arg(c.unit.replace(/\.service$/, ""));
+                                                    case "stale":
+                                                        return Tr.t("%1 still runs the previous version").arg(act.name);
+                                                    case "unused":
+                                                        return Tr.t("%1 is never opened from the launcher").arg(act.name);
+                                                    }
+                                                    return "";
+                                                }
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                font.weight: Font.Medium
+                                                color: Theme.surfaceText
+                                                wrapMode: Text.WordWrap
+                                            }
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                text: {
+                                                    const c = act.modelData;
+                                                    switch (c.kind) {
+                                                    case "reboot":
+                                                        return c.needed ? Tr.t("Something the system runs on was updated.") : Tr.t("No kernel, core library or system service asks for it.");
+                                                    case "service":
+                                                        return c.restarted ? Tr.t("Restarted by itself at %1.").arg(new Date(c.at * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)) : Tr.t("It picks up the new version when it restarts, or at the next boot.");
+                                                    case "stale":
+                                                        if (c.role === "desktop")
+                                                            return Tr.t("The new version starts when you log out and back in.");
+                                                        return Tr.t("Open since %1. Restart it to use the new version.").arg(dash.when(c.since));
+                                                    case "unused":
+                                                        // A tip, not a consequence: what keeping it costs
+                                                        return c.cves > 0 ? Tr.t("Updated anyway, with %1 security fixes. Remove it if you do not need it.").arg(c.cves) : (c.bytes > 1e6 ? Tr.t("Updated anyway: %1. Remove it if you do not need it.").arg(dash.bytes(c.bytes)) : Tr.t("Updated anyway. Remove it if you do not need it."));
+                                                    }
+                                                    return "";
+                                                }
+                                                font.pixelSize: Theme.fontSizeSmall - 1
+                                                color: Theme.surfaceVariantText
+                                                wrapMode: Text.WordWrap
+                                            }
+                                        }
+
+                                        DButton {
+                                            Layout.alignment: Qt.AlignTop
+                                            visible: act.modelData.kind === "reboot" && act.modelData.needed && dash.widgetRoot !== null
+                                            buttonHeight: 26
+                                            horizontalPadding: Theme.spacingM
+                                            text: dash.widgetRoot && dash.widgetRoot.confirmReboot ? Tr.t("Press again to restart") : Tr.t("Restart")
+                                            backgroundColor: Ui.buttonFill("filled", false)
+                                            textColor: Ui.buttonInk("filled")
+                                            onClicked: dash.widgetRoot.requestReboot()
+                                        }
+                                        DButton {
+                                            Layout.alignment: Qt.AlignTop
+                                            visible: act.modelData.kind === "unused" && act.story !== null && dash.showInstalled !== null
+                                            buttonHeight: 26
+                                            horizontalPadding: Theme.spacingM
+                                            text: Tr.t("Show")
+                                            backgroundColor: Ui.buttonFill("tonal", false)
+                                            textColor: Ui.buttonInk("tonal")
+                                            onClicked: dash.showInstalled(act.story.source)
+                                        }
+                                        // The thing to do: restart the shell, or the app
+                                        // (closed and opened again; asked twice, since
+                                        // unsaved work in it would be lost)
+                                        DButton {
+                                            id: restartApp
+                                            Layout.alignment: Qt.AlignTop
+                                            property bool armed: false
+                                            readonly property bool shell: act.story !== null && /^system\/(dms|quickshell)$/.test(act.story.id)
+                                            readonly property string desktopId: act.story && ((act.story.facts || {}).desktopIds || []).length ? act.story.facts.desktopIds[0] : ""
+                                            visible: act.modelData.kind === "stale" && act.modelData.role !== "desktop" && (shell || desktopId !== "")
+                                            buttonHeight: 26
+                                            horizontalPadding: Theme.spacingM
+                                            text: shell ? Tr.t("Restart the shell") : (armed ? Tr.t("Press again: unsaved work is lost") : Tr.t("Restart %1").arg(act.name))
+                                            backgroundColor: Ui.buttonFill("filled", false)
+                                            textColor: Ui.buttonInk("filled")
+                                            onClicked: {
+                                                if (shell) {
+                                                    Quickshell.execDetached(["dms", "restart"]);
+                                                    return;
+                                                }
+                                                if (!armed) {
+                                                    armed = true;
+                                                    return;
+                                                }
+                                                armed = false;
+                                                dash.restartApp(act.modelData.pids || [], desktopId);
+                                                const d = Object.assign({}, dash.dismissed);
+                                                d[act.modelData.kind + "/" + (act.modelData.story || "")] = true;
+                                                dash.dismissed = d;
+                                            }
+                                        }
+                                        DButton {
+                                            Layout.alignment: Qt.AlignTop
+                                            visible: act.modelData.kind === "stale" || act.modelData.kind === "unused"
+                                            buttonHeight: 26
+                                            horizontalPadding: Theme.spacingM
+                                            text: Tr.t("Later")
+                                            backgroundColor: Ui.buttonFill("tonal", false)
+                                            textColor: Ui.buttonInk("tonal")
+                                            onClicked: {
+                                                const d = Object.assign({}, dash.dismissed);
+                                                d[act.modelData.kind + "/" + (act.modelData.story || act.modelData.unit || "")] = true;
+                                                dash.dismissed = d;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            StyledText {
+                                visible: dash.checked && dash.edition.replay === true
+                                Layout.fillWidth: true
+                                text: Tr.t("A replay plays a recorded run; what is left to do is about this machine, so it is not checked.")
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.surfaceVariantText
+                                wrapMode: Text.WordWrap
+                            }
+
+                            StyledText {
+                                visible: dash.edition !== null && dash.edition.after !== null && dash.afterChecks.length === 0
+                                Layout.fillWidth: true
+                                text: Tr.t("Nothing left to do.")
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.surfaceVariantText
+                            }
                         }
-                    }
-
-                    StyledText {
-                        visible: dash.checked && dash.edition.replay === true
-                        Layout.fillWidth: true
-                        text: Tr.t("A replay plays a recorded run; what is left to do is about this machine, so it is not checked.")
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
-                        wrapMode: Text.WordWrap
-                    }
-
-                    StyledText {
-                        visible: dash.edition !== null && dash.edition.after !== null && dash.afterChecks.length === 0
-                        Layout.fillWidth: true
-                        text: Tr.t("Nothing left to do.")
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
                     }
                 }
 
@@ -3644,17 +3682,27 @@ Item {
             id: kpiHover
             enabled: kpi.hint !== ""
         }
-        // Above the figure: below it, the next card is drawn over it
+        // Drawn on the dashboard rather than inside the card: above the
+        // figure the page's clip cut it off near the top, and below it the
+        // next card is drawn over it. On the dashboard it is neither.
         Tip {
+            id: kpiTip
+            parent: dash
             visible: kpiHover.hovered && kpi.hint !== ""
             maxWidth: 380
-            anchors.bottom: parent.top
-            anchors.bottomMargin: 4
-            // Left-aligned when it fits the tile, else ending where the tile
-            // ends: the rightmost tile is at the window's edge
-            x: Math.min(0, kpi.width - width)
-            z: 10
+            z: 100
             text: kpi.hint
+            // The tile's place on the dashboard, followed while the page
+            // scrolls and while the cards come in
+            readonly property point origin: {
+                flick.contentY;
+                kpi.rise;
+                return kpi.mapToItem(dash, 0, 0);
+            }
+            // Above the figure where there is room, below it otherwise, and
+            // never past either edge of the window
+            x: Math.max(4, Math.min(dash.width - width - 4, origin.x))
+            y: origin.y - height - 4 >= 0 ? origin.y - height - 4 : origin.y + kpi.height + 4
         }
         property real _shown: Math.max(0, Math.min(1, fill))
         Behavior on _shown {

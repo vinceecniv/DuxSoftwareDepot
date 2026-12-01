@@ -444,15 +444,67 @@ def version_newer(candidate, installed):
         return False
 
 
+# Most of what an update run touches is a library that is not in AppStream at
+# all and never will be: of 212 packages in one run here, 9 were. Those 203
+# misses keep `need_rpm` from ever emptying, so the loop below never reaches
+# its early exit and parses every catalog to the end — the better part of
+# eight seconds, on every single call. What was looked for and not found is
+# kept, against the catalogs it was looked for in, so the next call asks only
+# for the few that can actually be there and stops as soon as it has them.
+ABSENT_CACHE_FILE = os.path.join(CACHE_DIR, "appstream-absent.json")
+
+
+def _catalog_stamp():
+    parts = []
+    for path in catalog_paths():
+        try:
+            parts.append("%s:%d" % (path, int(os.path.getmtime(path))))
+        except OSError:
+            continue
+    return hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()
+
+
+def _absent_load(stamp):
+    try:
+        with open(ABSENT_CACHE_FILE) as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {"rpm": set(), "flatpak": set()}
+    if data.get("stamp") != stamp:
+        # The catalogs changed: what was missing may be there now
+        return {"rpm": set(), "flatpak": set()}
+    return {"rpm": set(data.get("rpm") or []), "flatpak": set(data.get("flatpak") or [])}
+
+
+def _absent_save(stamp, absent):
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        tmp = ABSENT_CACHE_FILE + ".tmp"
+        with open(tmp, "w") as fh:
+            json.dump({"stamp": stamp, "rpm": sorted(absent["rpm"]),
+                       "flatpak": sorted(absent["flatpak"])}, fh)
+        os.replace(tmp, ABSENT_CACHE_FILE)
+    except OSError:
+        pass
+
+
 def scan_catalogs(wanted_rpm, wanted_flatpak):
     """Single pass over all catalogs, picking out wanted components."""
     rpm_found, flatpak_found = {}, {}
+    stamp = _catalog_stamp()
+    absent = _absent_load(stamp)
+    asked_rpm = {n for n in wanted_rpm if n not in absent["rpm"]}
+    asked_flat = {n for n in wanted_flatpak if n not in absent["flatpak"]}
+    wanted_rpm, wanted_flatpak = asked_rpm, asked_flat
+    # Only a pass that read every catalog proves a name is not in any of them
+    complete = True
     for path in catalog_paths():
         # Entries without a name are stubs (e.g. org.gnome.App-list.xml carries
         # bare ids) — keep looking for a richer component in later catalogs.
         need_rpm = {n for n in wanted_rpm if n not in rpm_found or not rpm_found[n].get("name")}
         need_flat = {n for n in wanted_flatpak if n not in flatpak_found or not flatpak_found[n].get("name")}
         if not need_rpm and not need_flat:
+            complete = False
             break
         if path.endswith((".yml", ".yml.gz")):
             # DEP-11: same components, different serialization
@@ -483,7 +535,15 @@ def scan_catalogs(wanted_rpm, wanted_flatpak):
                                 flatpak_found[key] = comp
                     elem.clear()
         except (OSError, ET.ParseError):
+            complete = False
             continue
+    if complete:
+        missed_rpm = asked_rpm - set(rpm_found)
+        missed_flat = asked_flat - set(flatpak_found)
+        if missed_rpm or missed_flat:
+            absent["rpm"] |= missed_rpm
+            absent["flatpak"] |= missed_flat
+            _absent_save(stamp, absent)
     return rpm_found, flatpak_found
 
 

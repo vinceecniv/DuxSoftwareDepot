@@ -316,10 +316,15 @@ def package_files(names, be=None):
     if not names:
         return out
     if be == "dnf":
-        for n in names:
-            code, text = _run(["rpm", "-ql", n])
-            if code == 0:
-                out[n] = [l for l in text.splitlines() if l.startswith("/")]
+        # One query for all of them. `rpm -ql` per package was six seconds
+        # of process spawning on a run of two hundred; this is under half.
+        # %{=NAME} repeats the scalar inside the file iterator, so each line
+        # says which package it belongs to.
+        _, text = _run(["rpm", "-q", "--qf", "[%{=NAME}\t%{FILENAMES}\n]"] + list(names), timeout=120)
+        for line in text.splitlines():
+            pkg, _, path = line.partition("\t")
+            if pkg in out and path.startswith("/"):
+                out[pkg].append(path)
     elif be == "pacman":
         code, text = _run(["pacman", "-Ql"] + list(names))
         for line in text.splitlines():
@@ -521,6 +526,27 @@ def _html_lines(html):
     return out
 
 
+# Filled by prefetch_changelogs; read by changelog_lines
+_CHANGELOGS = {}
+
+
+def prefetch_changelogs(names, be=None):
+    """Every changelog in one query. One `rpm -q --changelog` per package was
+    eighty processes and two seconds; rebuilding the same text from the tags
+    costs a third of a second for all of them."""
+    _CHANGELOGS.clear()
+    be = be or backend()
+    if be != "dnf" or not names:
+        return
+    fmt = "@@@%{=NAME}\n[* %{CHANGELOGTIME:day} %{CHANGELOGNAME}\n%{CHANGELOGTEXT}\n\n]"
+    _, text = _run(["rpm", "-q", "--qf", fmt] + sorted(names), timeout=120)
+    for chunk in text.split("@@@"):
+        if not chunk.strip():
+            continue
+        name, _, body = chunk.partition("\n")
+        _CHANGELOGS[name.strip()] = body
+
+
 def changelog_lines(name, old, be=None, limit=NOTES_MAX):
     """The changelog lines of the installed package newer than `old`: the
     entries above the one for the version that was installed before."""
@@ -528,6 +554,8 @@ def changelog_lines(name, old, be=None, limit=NOTES_MAX):
     if be != "dnf":
         import pkg_backend
         text = pkg_backend.changelog(name)
+    elif name in _CHANGELOGS:
+        text = _CHANGELOGS[name]
     else:
         code, text = _run(["rpm", "-q", "--changelog", name])
     old_v = evr_version(old)
@@ -652,6 +680,7 @@ def build(run, be=None, usage=None, now=None, history=None, files=None, sources=
     stories = group_items(items, sources)
     if files is None:
         files = package_files(sys_names, be)
+        prefetch_changelogs(sys_names, be)
     usage = load_usage() if usage is None else usage
     history = load_editions() if history is None else history
     routine = routine_sources(history)

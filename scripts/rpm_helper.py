@@ -35,6 +35,7 @@ pacman helper implementing the same events would slot into the same UI.
 """
 import json
 import sys
+import time
 
 
 def emit(obj):
@@ -89,6 +90,20 @@ def _name_of(description, plan_names):
     return description
 
 
+# Progress is reported per percent per package. Two hundred packages
+# downloaded and then installed is tens of thousands of lines through the
+# pipe, every one of them parsed by the shell — and nobody can see a bar
+# move a hundred times. A package reports at most five times a second; the
+# byte totals are counted in full regardless of what is sent, so nothing is
+# lost but the lines themselves. The last percent always goes out.
+PROGRESS_GAP = 0.2
+
+
+def _due(last, pct):
+    """Whether this percent is worth a line of its own."""
+    return pct >= 100 or time.monotonic() - last >= PROGRESS_GAP
+
+
 class DownloadProgress(libdnf5.repo.DownloadCallbacks):
     """Per-package download bytes. Repo metadata flows through the same
     callbacks; while `quiet` is set only a single status event is sent."""
@@ -126,8 +141,9 @@ class DownloadProgress(libdnf5.repo.DownloadCallbacks):
         self._total_transferred += max(0, downloaded - info["transferred"])
         info["transferred"] = downloaded
         pct = int(downloaded * 100 / total) if total else 0
-        if pct != info["pct"]:
+        if pct != info["pct"] and _due(info.get("sent", 0.0), pct):
             info["pct"] = pct
+            info["sent"] = time.monotonic()
             emit({"event": "progress", "name": info["name"], "phase": "download",
                   "percent": pct, "bytesTransferred": int(downloaded),
                   "bytesTotal": int(total),
@@ -158,7 +174,9 @@ class RpmProgress(libdnf5.rpm.TransactionCallbacks):
         self.index = 0
         self._current = None
         self._pct = -1
+        self._sent = 0.0
         self._tx_pct = -1
+        self._tx_sent = 0.0
 
     @staticmethod
     def _pkg_name(item):
@@ -178,11 +196,13 @@ class RpmProgress(libdnf5.rpm.TransactionCallbacks):
 
     def transaction_start(self, total):
         self._tx_pct = -1
+        self._tx_sent = 0.0
 
     def transaction_progress(self, amount, total):
         pct = int(amount * 100 / total) if total else 0
-        if pct != self._tx_pct:
+        if pct != self._tx_pct and _due(self._tx_sent, pct):
             self._tx_pct = pct
+            self._tx_sent = time.monotonic()
             emit({"event": "transaction", "percent": pct})
 
     def transaction_stop(self, total):
@@ -193,14 +213,16 @@ class RpmProgress(libdnf5.rpm.TransactionCallbacks):
         self.index += 1
         self._current = (name, phase)
         self._pct = -1
+        self._sent = 0.0
         emit({"event": "op-start", "name": name, "phase": phase,
               "index": self.index, "total": self.total})
 
     def _progress(self, item, amount, total, phase):
         name = self._pkg_name(item)
         pct = int(amount * 100 / total) if total else 0
-        if pct != self._pct:
+        if pct != self._pct and _due(self._sent, pct):
             self._pct = pct
+            self._sent = time.monotonic()
             emit({"event": "progress", "name": name, "phase": phase, "percent": pct})
 
     def install_start(self, item, total):

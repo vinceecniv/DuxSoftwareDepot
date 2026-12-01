@@ -19,6 +19,7 @@ Protocol notes specific to this backend:
 import json
 import os
 import sys
+import time
 
 
 def emit(obj):
@@ -100,6 +101,7 @@ class InstallProgress(apt.progress.base.InstallProgress):
         self.index = 0
         self.current = None
         self._pct = -1
+        self._sent = 0.0
 
     def fork(self):
         pid = os.fork()
@@ -118,6 +120,7 @@ class InstallProgress(apt.progress.base.InstallProgress):
             self.current = name
             self.index = min(self.index + 1, self.total_ops)
             self._pct = -1
+            self._sent = 0.0
             emit({"event": "op-start", "name": name, "phase": self.phase,
                   "index": self.index, "total": self.total_ops})
         if not self.current:
@@ -125,8 +128,12 @@ class InstallProgress(apt.progress.base.InstallProgress):
         # overall dpkg percent -> approximate percent of the current package
         part = percent / 100 * self.total_ops - (self.index - 1)
         pct = max(0, min(100, int(part * 100)))
-        if pct != self._pct:
+        # As in rpm_helper: a package reports at most five times a second,
+        # so a large run does not push tens of thousands of lines at the
+        # shell for a bar nobody can see move that fast
+        if pct != self._pct and (pct >= 100 or time.monotonic() - self._sent >= 0.2):
             self._pct = pct
+            self._sent = time.monotonic()
             emit({"event": "progress", "name": self.current, "phase": self.phase,
                   "percent": pct})
 

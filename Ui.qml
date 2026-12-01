@@ -516,6 +516,52 @@ Item {
 
     // AND-search: every whitespace-separated word must occur somewhere in the
     // haystack, order-independent.
+    // Qt reparents a pointer handler to the flickable's contentItem, which is
+    // why takeOverWheel() above, looking through children, never finds one.
+    // This looks where they actually are: the shell's handler is switched off
+    // so a handler of our own is the only one that fires, and kept so its
+    // scrolling — the shell's speed and its momentum — can still be asked for
+    // by name. Returns whether it found one.
+    property var _ownedWheels: new Map()
+
+    function ownWheel(view) {
+        if (_ownedWheels.has(view))
+            return true;
+        const ci = view.contentItem;
+        const list = (ci && ci.data) || [];
+        for (let i = 0; i < list.length; i++) {
+            const h = list[i];
+            if (h && h.acceptedDevices !== undefined && h.touchpadSpeed !== undefined) {
+                h.enabled = false;
+                _ownedWheels.set(view, h);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Let the shell's handler scroll this view after all
+    function wheelToOwned(view, event) {
+        const h = _ownedWheels.get(view);
+        if (!h)
+            return false;
+        h.wheel(event);
+        return true;
+    }
+
+    // The handler works its momentum out while the gesture runs but only
+    // sets it going in release(), which its own onActiveChanged would call.
+    // Switched off, that moment never comes — so the end of the gesture is
+    // passed on by hand. Returns whether this view's handler is ours.
+    function releaseOwned(view) {
+        const h = _ownedWheels.get(view);
+        if (!h)
+            return false;
+        if (h.release)
+            h.release();
+        return true;
+    }
+
     function matchesWords(haystack, query) {
         const words = query.toLowerCase().split(/\s+/);
         for (const word of words) {

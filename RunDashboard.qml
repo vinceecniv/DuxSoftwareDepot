@@ -180,6 +180,74 @@ Item {
         const own = m && widgetRoot && typeof widgetRoot.projectIcon === "function" ? widgetRoot.projectIcon(m[1]) : "";
         return own ? "file://" + own : "";
     }
+    // A list inside the page scrolls to its own edge; past that the page
+    // moves on, the way a page within a page is expected to behave. Without
+    // it the pointer has to leave the list to scroll the dashboard again.
+    // `up` is the scrollers above it, nearest first.
+    function scrollBy(view, d) {
+        const maxY = Math.max(view.originY, view.contentHeight - view.height + view.originY);
+        view.contentY = Math.max(view.originY, Math.min(maxY, view.contentY - d));
+        Ui.showScrollbar(view);
+    }
+    // A section the page has not finished showing scrolls the page first:
+    // it comes into view whole before it starts scrolling inside itself.
+    function pageFirst(section, d) {
+        if (!page || !section || !section.mapToItem || !section.visible)
+            return false;
+        const at = section.mapToItem(page, 0, 0);
+        if (!at)
+            return false;
+        return d < 0 ? at.y + section.height > page.height + 0.5 : at.y < -0.5;
+    }
+    function chainTarget(up, d) {
+        for (const outer of up)
+            if (outer && outer.visible && !atEdge(outer, d))
+                return outer;
+        return null;
+    }
+    // Which scroller the last event went to, so the end of the gesture can
+    // be handed to the same one
+    property var lastWheelTarget: null
+    function wheelEnd() {
+        const t = lastWheelTarget;
+        lastWheelTarget = null;
+        if (!t)
+            return;
+        if (!Ui.releaseOwned(t) && t.forwardWheelEnd)
+            t.forwardWheelEnd();
+    }
+    // `section` is what has to be in view before the list scrolls; the list
+    // itself when it is not given
+    function wheelWithin(view, up, event, section) {
+        event.accepted = true;
+        const d = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y;
+        if (d === 0)
+            return;
+        // This list until its edge, then the first scroller above it with
+        // room left
+        const target = pageFirst(section || view, d) && !atEdge(page, d) ? page : (atEdge(view, d) ? chainTarget(up, d) : view);
+        if (!target)
+            return;
+        // A gesture that moves on to another scroller lets the one before it
+        // glide out rather than freezing mid-stride
+        if (lastWheelTarget && lastWheelTarget !== target)
+            wheelEnd();
+        lastWheelTarget = target;
+        // A list whose handler we own is scrolled by that handler, so it
+        // keeps the shell's speed and momentum; the page still has its own.
+        // scrollBy is the fallback for a view whose handler was not found.
+        if (Ui.wheelToOwned(target, event))
+            return;
+        if (target.wheelEnabled)
+            target.forwardWheel(event);
+        else
+            scrollBy(target, (event.pixelDelta.y !== 0 ? d : d / 120 * 60) * 3.5);
+    }
+    // Positive delta scrolls towards the start, as the shell's handler has it
+    function atEdge(view, d) {
+        const maxY = Math.max(view.originY, view.contentHeight - view.height + view.originY);
+        return d > 0 ? view.contentY <= view.originY + 0.5 : view.contentY >= maxY - 0.5;
+    }
     function tintable(st) {
         const m = /^system\/(.+)$/.exec((st && st.id) || "");
         return !m || !widgetRoot || typeof widgetRoot.iconTintable !== "function" || widgetRoot.iconTintable(m[1]);
@@ -1303,7 +1371,10 @@ Item {
     readonly property int staleApps: afterChecks.filter(c => c.kind === "stale").length
 
     // ── Layout ───────────────────────────────────────────────────────────────
-    Flickable {
+    // DFlickable rather than a bare Flickable: the shell's wheel and
+    // touchpad momentum, and its scrollbar. A bare one has no handler of
+    // its own, so a touchpad's pixel steps barely moved the page.
+    DFlickable {
         id: flick
         anchors.fill: parent
         contentHeight: grid.implicitHeight + Theme.spacingL
@@ -2243,7 +2314,7 @@ Item {
 
                     // Five at a time, the rest a scroll away: a long list of
                     // advisories does not stretch the page
-                    Flickable {
+                    DFlickable {
                         id: secFlick
                         Layout.fillWidth: true
                         readonly property real rowH: secRepeater.count > 0 && secRepeater.itemAt(0) ? secRepeater.itemAt(0).implicitHeight : 60
@@ -2256,7 +2327,15 @@ Item {
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
                         interactive: contentHeight > height
-                        Component.onCompleted: Ui.softenScrollbar(secFlick)
+                        WheelHandler {
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            onWheel: event => dash.wheelWithin(secFlick, [dash.page], event, secPanel)
+                            onActiveChanged: if (!active) dash.wheelEnd()
+                        }
+                        Component.onCompleted: {
+                            Ui.softenScrollbar(secFlick);
+                            Ui.ownWheel(secFlick);
+                        }
                         Column {
                             id: secList
                             width: secFlick.width - (secFlick.interactive ? 10 : 0)
@@ -2740,7 +2819,7 @@ Item {
                 }
                 visible: dash.feedShown
 
-                ListView {
+                DListView {
                     id: feed
                     Layout.fillWidth: true
                     // As tall as the window leaves room for, the card's own
@@ -2765,7 +2844,17 @@ Item {
                         onTriggered: feed.sorting = false
                     }
                     boundsBehavior: Flickable.StopAtBounds
-                    Component.onCompleted: Ui.softenScrollbar(feed)
+                    // At the top or the bottom of the list the page takes the
+                    // wheel, so the pointer does not have to leave the section
+                    WheelHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        onWheel: event => dash.wheelWithin(feed, [dash.page], event, feedPanel)
+                        onActiveChanged: if (!active) dash.wheelEnd()
+                    }
+                    Component.onCompleted: {
+                        Ui.softenScrollbar(feed);
+                        Ui.ownWheel(feed);
+                    }
 
                     delegate: Rectangle {
                         id: card
@@ -2956,6 +3045,7 @@ Item {
 
                                 NotesList {
                                     Layout.fillWidth: true
+                                    chainTo: [feed, dash.page]
                                     // Folded: the lines worth reading, without the
                                     // routine commits; open, all of them
                                     lines: card.expanded ? card.notes : (card.told ? [] : dash.pickNotes(card.story, 3).lines)
@@ -3051,8 +3141,15 @@ Item {
     // ── Small parts ──────────────────────────────────────────────────────────
     // Notes as their authors wrote them, one per line; past maxHeight the
     // block scrolls rather than pushing the page down
-    component NotesList: Flickable {
+    component NotesList: DFlickable {
         id: nl
+        // The scrollers above this block, nearest first
+        property var chainTo: [dash.page]
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => dash.wheelWithin(nl, nl.chainTo, event)
+            onActiveChanged: if (!active) dash.wheelEnd()
+        }
         property var lines: []
         property int maxHeight: 200
         property bool small: false
@@ -3078,7 +3175,10 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
-        Component.onCompleted: Ui.softenScrollbar(nl)
+        Component.onCompleted: {
+            Ui.softenScrollbar(nl);
+            Ui.ownWheel(nl);
+        }
         Column {
             id: nlCol
             width: nl.width - (nl.interactive ? 10 : 0)

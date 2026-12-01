@@ -84,6 +84,40 @@ Item {
     // not what waits) nor the pending view (there is nothing to show yet)
     readonly property bool preparing: !live && !reviewing && !settling && engine !== null && engine.phase === "idle" && pendingCount > 0 && widgetRoot !== null && !widgetRoot.pendingEdition
     readonly property bool pending: !live && !reviewing && engine !== null && engine.phase === "idle" && pendingCount > 0 && widgetRoot !== null && !!widgetRoot.pendingEdition
+    // The advisories and the sizes are still coming in, so what the stories
+    // add up to is not yet what they will add up to
+    // ...but never indefinitely. One of the three streams can stall — a
+    // debounce that keeps being restarted, a helper that never answers —
+    // and a figure that resolves to nothing is worse than a figure that is
+    // a little behind. Past the deadline it shows what it has.
+    // Inline components do not resolve `flick`: it comes back as an object
+    // with no properties at all. The root id does resolve, so the page is
+    // reached through it.
+    readonly property var page: flick
+    readonly property bool factsSettling: widgetRoot !== null && widgetRoot.pendingFactsSettling && holdCap.running
+    // This was a flat fifteen seconds, which was wrong: a reading that takes
+    // longer than that — and on a large list it does — had the hold let go
+    // while the advisories were still out, so the dashboard said "nothing
+    // urgent" and took it back a moment later. The very thing it was meant
+    // to prevent. It is a stall detector now: every sign of progress puts it
+    // back, so it only gives way when a stream has genuinely gone quiet.
+    Timer {
+        id: holdCap
+        interval: 20000
+        Component.onCompleted: if (dash.widgetRoot && dash.widgetRoot.pendingFactsSettling) restart()
+    }
+    Connections {
+        target: dash.widgetRoot
+        ignoreUnknownSignals: true
+        function onPendingFactsSettlingChanged() {
+            if (dash.widgetRoot.pendingFactsSettling)
+                holdCap.restart();
+        }
+        function onFactsTickChanged() {
+            if (dash.widgetRoot.pendingFactsSettling)
+                holdCap.restart();
+        }
+    }
     // The edition on screen: the one the widget built at the end of a run;
     // while a run goes, the preview built at its start; before one, the
     // reading of what is pending
@@ -828,6 +862,10 @@ Item {
         if (major > 0)
             parts.push(major === 1 ? Tr.t("1 major version") : Tr.t("%1 major versions").arg(major));
         let out = head;
+        // Counted while the advisories are still arriving, "Among them"
+        // names a few of them and then corrects itself: it waits instead.
+        if (pending && factsSettling)
+            return out + " " + Tr.t("Reading the updates…");
         if (parts.length)
             out += " " + Tr.t("Among them: %1.").arg(parts.join(", "));
         const failed = !live && !pending ? failedTotal : 0;
@@ -956,6 +994,10 @@ Item {
     }
     readonly property bool checked: !live && edition !== null && edition.after !== null && edition.after !== undefined
     function tileSecurity() {
+        // The advisories are still arriving: "none" is a denial the next
+        // rebuild takes back
+        if (pending && factsSettling)
+            return { value: "…", label: Tr.t("security"), hint: Tr.t("Reading the updates…") };
         const sec = stories.filter(st => cvesOf(st) >= 0);
         const n = totalCves;
         const names = sec.map(st => st.name + (cvesOf(st) > 0 ? " (" + cvesOf(st) + ")" : "")).join(", ");
@@ -1029,6 +1071,9 @@ Item {
             };
         }
         if (pending) {
+            // Half the sizes add up to a total that is not small but wrong
+            if (factsSettling)
+                return { value: "…", label: Tr.t("to download"), hint: Tr.t("Reading the updates…") };
             const parts = [];
             if (estimateSeconds > 0)
                 parts.push("≈ " + engine.formatDuration(estimateSeconds));
@@ -1077,6 +1122,11 @@ Item {
         if (live)
             return engine.phaseLabel.replace(/…$/, "") + " · " + Tr.t("%1 of %2").arg(installedPackages).arg(totalPackages);
         if (pending) {
+            // "Nothing urgent" over advisories that have not arrived is a
+            // claim the next rebuild overturns; the only honest line until
+            // then is that it is still reading
+            if (factsSettling)
+                return Tr.t("Reading the updates…");
             // How urgent: the worst severity among what is ready
             const rank = { critical: 3, important: 2, high: 2, moderate: 1, medium: 1, low: 0 };
             let worst = -1;

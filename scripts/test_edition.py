@@ -138,6 +138,12 @@ with tempfile.TemporaryDirectory() as tmp:
     check(arch[0].get("late") and arch[0]["late"][0]["failed"] == 1, "the retry is a late note with its failure")
     check(arch[1]["edition"] and arch[1]["cves"] == 204, "the logged run with an edition is the edition")
 
+# ── what counts as the kernel ──
+check(all(edition.KERNEL_RE.match(n) for n in ("kernel", "kernel-core", "linux", "linux-lts", "linux-zen")),
+      "the kernel is the kernel, whatever its distribution calls it")
+check(not any(edition.KERNEL_RE.match(n) for n in ("linux-firmware", "linux-firmware-whence")),
+      "linux-firmware is the blobs the drivers load, not the kernel: counted as one it says 'kernel' twice")
+
 # ── notes ──
 brave = ("<p>Release v1.100.59 (Chromium 158.0.8127.92)</p><p><b>Android</b></p><p>Pick the <code>APK</code>.</p>"
          "<p><b>Linux</b></p><p>DEB and RPM packages attached below</p><p><b>Desktop Release Notes</b></p>"

@@ -150,7 +150,12 @@ def jump(old, new):
 
 # ── Stories: the items of a run, one per source ──────────────────────────────
 
-KERNEL_RE = re.compile(r"^(kernel|linux)(-|$)")
+# "linux" is the kernel where a distribution names it that (Arch: linux,
+# linux-lts, linux-zen). linux-firmware is not the kernel: it is the blobs
+# the drivers load, versioned by date and with its own notes. Counted as a
+# kernel it ranked as high, said "kernel" a second time under what the run
+# touches, and its date stood on the kernel card as the version to boot.
+KERNEL_RE = re.compile(r"^(kernel|linux(?!-firmware))(-|$)")
 COMPOSITORS = {"niri", "sway", "hyprland", "river", "labwc", "wayfire", "mutter", "kwin", "kwin-wayland",
                "gnome-shell", "plasma-workspace", "cosmic-comp", "dms", "dms-shell", "dux-shell", "quickshell",
                "dms-git", "dux-shell-git", "quickshell-git"}

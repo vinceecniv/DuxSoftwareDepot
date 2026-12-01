@@ -265,7 +265,7 @@ PluginComponent {
 
     Timer {
         id: sizesDebounce
-        interval: 3000
+        interval: 400
         onTriggered: root._refreshSizes()
     }
 
@@ -282,6 +282,7 @@ PluginComponent {
         }
         if (flatpaks.length === 0 && rpms.length === 0) {
             updateSizes = null;
+            root._sizesFresh = true;
             return;
         }
         sizesProcess.command = [Backend.python, Qt.resolvedUrl("scripts/enrich.py").toString().replace("file://", ""), "--update-sizes", JSON.stringify({
@@ -293,6 +294,8 @@ PluginComponent {
 
     Process {
         id: sizesProcess
+
+        onRunningChanged: if (!running) root._sizesFresh = true
 
         stdout: StdioCollector {
             onStreamFinished: {
@@ -1378,7 +1381,7 @@ PluginComponent {
 
     Timer {
         id: advisoryDebounce
-        interval: 2000
+        interval: 400
         onTriggered: root._refreshAdvisories()
     }
 
@@ -1398,6 +1401,7 @@ PluginComponent {
         }
         if (names.length === 0) {
             advisories = {};
+            root._advisoriesFresh = true;
             return;
         }
         advisoryProcess.command = Backend.advisoryCommand(names);
@@ -1408,10 +1412,14 @@ PluginComponent {
         id: advisoryProcess
         property bool again: false
         onRunningChanged: {
-            if (!running && again) {
+            if (running)
+                return;
+            if (again) {
                 again = false;
                 root._refreshAdvisories();
+                return;
             }
+            root._advisoriesFresh = true;
         }
 
         stdout: SplitParser {
@@ -1795,6 +1803,17 @@ PluginComponent {
     // The reading of what is pending is being (re)built: the list changed
     // and the preview has not answered yet
     readonly property bool pendingEditionBusy: pendingDebounce.running || editionPendingProcess.running
+    // The list, its advisories and its sizes each arrive on their own, and
+    // the reading is rebuilt as each lands. Until they are all in, a count
+    // or a verdict read off the stories is a half-count: the dashboard says
+    // it is still reading rather than claiming something it contradicts a
+    // second later. Where a distribution has no advisories at all, nothing
+    // is outstanding and this is never true.
+    // The notes pass is deliberately not in here: it goes to the network and
+    // can take a while, but it only adds text to stories that are already
+    // counted. Waiting for it would leave "reading" on screen long after the
+    // figures stopped moving.
+    readonly property bool pendingFactsSettling: pendingDebounce.running || (editionPendingProcess.running && !editionPendingProcess._withNotes) || advisoryDebounce.running || advisoryProcess.running || sizesDebounce.running || sizesProcess.running
     readonly property bool editionNotesLoading: root.fetchReleaseNotes && (editionPendingProcess.running || editionPreviewProcess.running)
 
     // How far the projects' notes are: edition.py asks them at the same
@@ -1942,6 +1961,9 @@ PluginComponent {
     }
 
     function _buildPending() {
+        // Built now it would be built again the moment the rest lands
+        if (!_inputsReady && inputsFallback.running)
+            return;
         const input = _pendingPayload();
         if (input === "") {
             pendingEdition = null;
@@ -1959,7 +1981,37 @@ PluginComponent {
 
     Timer {
         id: pendingDebounce
-        interval: 1500
+        // A quiet period, not a delay: every arrival puts it back, so a
+        // burst of them yields one reading instead of one each. The sizes
+        // in particular land twice, and rebuilding on the second rewrote
+        // the dashboard in front of whoever was reading it. Longer once a
+        // reading exists: by then there is something on screen to protect,
+        // and nothing left worth redrawing it for in a hurry.
+        interval: root.pendingEdition ? 2500 : 1200
+        onTriggered: root._buildPending()
+    }
+    // The list, its advisories and its sizes arrive one after another, and
+    // each used to set off a reading of its own: the dashboard was built
+    // three times over and rewrote itself in front of whoever was reading
+    // it. It now waits until the two that follow the list are in. They take
+    // about a second each and run at the same time, so the wait is short —
+    // and if one never answers, the fallback builds with what there is.
+    property bool _advisoriesFresh: false
+    property bool _sizesFresh: false
+    readonly property bool _inputsReady: (_advisoriesFresh || !Backend.hasAdvisories) && _sizesFresh
+    // Counts every sign of life while a reading is being put together, so
+    // what waits for it can tell "still working" from "stuck"
+    property int factsTick: 0
+    on_AdvisoriesFreshChanged: factsTick++
+    on_SizesFreshChanged: factsTick++
+    onPendingEditionChanged: factsTick++
+    on_InputsReadyChanged: if (_inputsReady) {
+        inputsFallback.stop();
+        pendingDebounce.restart();
+    }
+    Timer {
+        id: inputsFallback
+        interval: 8000
         onTriggered: root._buildPending()
     }
     // The list, its advisories and its sizes each arrive on their own
@@ -2708,6 +2760,11 @@ PluginComponent {
         }
         _pruneRestoredFailures();
         advisoryDebounce.restart();
+        // A new list: what followed the old one no longer describes it
+        _advisoriesFresh = false;
+        _sizesFresh = false;
+        if (pendingUpdates.length > 0)
+            inputsFallback.restart();
     }
 
     // A restored snapshot can contain updates installed in the last moments

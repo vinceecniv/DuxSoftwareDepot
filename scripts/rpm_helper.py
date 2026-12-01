@@ -158,6 +158,7 @@ class RpmProgress(libdnf5.rpm.TransactionCallbacks):
         self.index = 0
         self._current = None
         self._pct = -1
+        self._tx_pct = -1
 
     @staticmethod
     def _pkg_name(item):
@@ -168,6 +169,24 @@ class RpmProgress(libdnf5.rpm.TransactionCallbacks):
 
     def before_begin(self, total):
         self.total = total
+        # Between the last byte downloaded and the first package installed,
+        # libdnf5 reads every header, checks the transaction for conflicts
+        # and orders it. On a run of two hundred packages that was thirty-six
+        # seconds in which nothing was reported at all, so the interface sat
+        # on "downloading" with a full bar. It is work; it may as well say so.
+        emit({"event": "transaction", "percent": 0})
+
+    def transaction_start(self, total):
+        self._tx_pct = -1
+
+    def transaction_progress(self, amount, total):
+        pct = int(amount * 100 / total) if total else 0
+        if pct != self._tx_pct:
+            self._tx_pct = pct
+            emit({"event": "transaction", "percent": pct})
+
+    def transaction_stop(self, total):
+        emit({"event": "transaction", "percent": 100})
 
     def _start(self, item, phase):
         name = self._pkg_name(item)

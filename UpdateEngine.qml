@@ -18,7 +18,9 @@ Item {
 
     // ── Public state ─────────────────────────────────────────────────────────
     property bool running: false
-    // idle | starting | dnf-download | dnf-install | flatpak | snap | brew | plugins | verifying | done | failed | cancelled
+    // idle | starting | dnf-download | dnf-transaction | dnf-install | flatpak | snap | brew | plugins | verifying | done | failed | cancelled
+    // How far libdnf5 is through checking and ordering the transaction
+    property int transactionPercent: 0
     property string phase: "idle"
     property real overallFraction: 0
     property int etaSeconds: -1
@@ -237,6 +239,7 @@ Item {
         switch (phase) {
         case "dnf-download":
             return 1;
+        case "dnf-transaction":
         case "dnf-install":
             return 2;
         case "flatpak":
@@ -279,6 +282,8 @@ Item {
             return Tr.t("Preparing update…");
         case "dnf-download":
             return Tr.t("Downloading system packages…");
+        case "dnf-transaction":
+            return Tr.t("Checking the transaction…");
         case "dnf-install":
             return Tr.t("Installing system packages…");
         case "flatpak":
@@ -1622,6 +1627,11 @@ Item {
             _dnfStageX = 0;
             break;
         }
+        case "transaction":
+            engine.transactionPercent = event.percent || 0;
+            if (phase === "dnf-download")
+                phase = "dnf-transaction";
+            break;
         case "op-start": {
             if (!key)
                 break;

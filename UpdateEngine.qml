@@ -581,23 +581,62 @@ Item {
         return (name || "").replace(/\.(x86_64|i686|noarch|aarch64|armv7hl|ppc64le|s390x)$/, "");
     }
 
+    // Progress comes in per percent per package: two hundred packages
+    // downloaded and then installed is tens of thousands of events, and
+    // every one of them copied the whole map and made every binding that
+    // reads it run again. A change of status is rare and still applied at
+    // once — the run's logic hangs on those. Plain progress is collected and
+    // written ten times a second, which is as often as a bar can be seen to
+    // move and a fraction of the work.
+    property var _pendingItems: ({})
+
+    Timer {
+        id: itemFlush
+        interval: 100
+        repeat: true
+        running: engine.running
+        onTriggered: engine._flushItems()
+        onRunningChanged: if (!running) engine._flushItems()
+    }
+
+    function _flushItems() {
+        const keys = Object.keys(_pendingItems);
+        if (keys.length === 0)
+            return;
+        const updated = Object.assign({}, itemStates);
+        for (const k of keys)
+            updated[k] = _pendingItems[k];
+        _pendingItems = ({});
+        itemStates = updated;
+    }
+
+    // What a key looks like now, waiting writes included
+    function _itemNow(key) {
+        return _pendingItems[key] || itemStates[key] || {
+            status: "pending",
+            fraction: 0,
+            detail: ""
+        };
+    }
+
     function _setItem(key, patch) {
         // The generic timeline for passes that do not report phases: first
         // active is when the work began, done or failed when it ended
         if (patch.status !== undefined && _runStartedAt > 0) {
-            const before = (itemStates[key] || {}).status;
+            const before = _itemNow(key).status;
             if (patch.status === "active" && before !== "active")
                 _mark(key, "w0", true);
             else if ((patch.status === "done" || patch.status === "error") && before !== patch.status)
                 _mark(key, "w1", false);
         }
-        const updated = Object.assign({}, itemStates);
-        updated[key] = Object.assign({}, updated[key] || {
-            status: "pending",
-            fraction: 0,
-            detail: ""
-        }, patch);
-        itemStates = updated;
+        const merged = Object.assign({}, _itemNow(key), patch);
+        if (patch.status !== undefined) {
+            // A status the rest of the run reads: written through at once
+            _pendingItems[key] = merged;
+            _flushItems();
+            return;
+        }
+        _pendingItems[key] = merged;
     }
 
     // A run requested while the daemon has no package state (right after its

@@ -1745,17 +1745,52 @@ Item {
                                 return out.filter(x => x.current || ((x.b !== null ? x.b : dash.elapsed) - x.a) / total >= 0.03);
                             }
 
+                            // Each phase's words, the time with them: the current
+                            // one counts along, the others say how long they took
+                            function segText(x) {
+                                const end = x.b !== null ? x.b : dash.elapsed;
+                                return x.label + " · " + dash.fmtTime(end - x.a);
+                            }
+                            FontMetrics {
+                                id: segFont
+                                font.pixelSize: Theme.fontSizeSmall - 2
+                            }
+                            // The widths: first what each phase needs to say its
+                            // name and time (a new phase has it at once, it does
+                            // not grow out of a sliver), then the rest of the bar
+                            // by how long each took. When the words do not all
+                            // fit, the names alone; when those do not, the
+                            // current phase keeps its name and the others share
+                            // what is left.
+                            readonly property var widths: {
+                                const segs = segments;
+                                const n = segs.length;
+                                if (n === 0)
+                                    return [];
+                                const avail = Math.max(0, width - spacing * (n - 1));
+                                const pad = 14;
+                                const total = Math.max(1, dash.elapsed);
+                                const share = segs.map(x => Math.max(0, ((x.b !== null ? x.b : dash.elapsed) - x.a) / total));
+                                const full = segs.map(x => Math.ceil(segFont.advanceWidth(segText(x))) + pad);
+                                const bare = segs.map(x => Math.ceil(segFont.advanceWidth(x.label)) + pad);
+                                const sum = a => a.reduce((t, v) => t + v, 0);
+                                let need = sum(full) <= avail ? full : (sum(bare) <= avail ? bare : segs.map((x, i) => x.current ? bare[i] : 10));
+                                if (sum(need) > avail)
+                                    need = segs.map(() => avail / n);
+                                // What is left over, by duration
+                                const extra = Math.max(0, avail - sum(need));
+                                const shares = sum(share) || 1;
+                                return need.map((w, i) => w + extra * share[i] / shares);
+                            }
+
                             Repeater {
                                 model: phaseBar.segments
                                 delegate: Rectangle {
                                     id: seg
                                     required property var modelData
-                                    readonly property real end: modelData.b !== null ? modelData.b : dash.elapsed
-                                    readonly property real share: (end - modelData.a) / Math.max(1, dash.elapsed)
-                                    // While it runs the ring has the time; after, how
-                                    // long each took
-                                    readonly property string text: dash.live ? modelData.label : modelData.label + " · " + dash.fmtTime(end - modelData.a)
-                                    width: 10 + Math.max(0, phaseBar.width - 3 * (phaseBar.segments.length - 1) - 10 * phaseBar.segments.length) * share
+                                    required property int index
+                                    readonly property string text: phaseBar.segText(modelData)
+                                    width: phaseBar.widths[index] || 10
                                     height: 20
                                     radius: 4
                                     color: modelData.current ? Theme.withAlpha(Theme.primary, 0.35) : Theme.withAlpha(Theme.surfaceText, 0.08)
@@ -1765,14 +1800,18 @@ Item {
                                         anchors.leftMargin: 6
                                         anchors.rightMargin: 4
                                         verticalAlignment: Text.AlignVCenter
-                                        visible: implicitWidth <= width
-                                        text: seg.text
+                                        // Name and time; the name alone where only
+                                        // that fits; on hover where nothing does
+                                        readonly property bool fitsAll: segFont.advanceWidth(seg.text) <= width
+                                        visible: fitsAll || segFont.advanceWidth(seg.modelData.label) <= width
+                                        text: fitsAll ? seg.text : seg.modelData.label
                                         font.pixelSize: Theme.fontSizeSmall - 2
+                                        font.features: { "tnum": 1 }
                                         color: seg.modelData.current ? Theme.surfaceText : Theme.surfaceVariantText
                                     }
                                     HoverHandler {
                                         id: segHover
-                                        enabled: !segText.visible
+                                        enabled: !segText.fitsAll
                                     }
                                     Tip {
                                         visible: segHover.hovered
@@ -3768,7 +3807,11 @@ Item {
         property var shown: null
         onWorkChanged: if (work) shown = work
         spacing: 4
-        visible: opacity > 0
+        // Always in the layout, only faded: the strip coming and going must
+        // not push what is above it up and let it drop back
+        Layout.preferredHeight: 28
+        Layout.minimumHeight: 28
+        Layout.maximumHeight: 28
         opacity: work ? 1 : 0
         Behavior on opacity {
             enabled: dash.motion
@@ -3778,6 +3821,7 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true
+            Layout.preferredHeight: 20
             spacing: Theme.spacingS
             DIcon {
                 name: "cloud_download"
@@ -3822,7 +3866,9 @@ Item {
                 color: Theme.primary
                 opacity: 0.8
                 NumberAnimation on x {
-                    running: sweep.visible && strip.visible && dash.motion
+                    // From the state, not from visible: that one the
+                    // running animation feeds back into
+                    running: track.fraction < 0 && strip.work !== null && dash.motion
                     loops: Animation.Infinite
                     from: -sweep.width
                     to: track.width

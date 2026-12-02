@@ -108,7 +108,10 @@ in-app when the plugin offers its own update.
   caught up.
   The ring in the band is the shell's own, drawn as the battery popout
   draws it: a thin track, the fill apart from it, and a fill that waves
-  while a run or a check is under way. Motion follows the shell's
+  while a run or a check is under way. Shells before Dux Shell 2.1 lack
+  that ring; there the plugin draws its own simpler one, with a comet
+  circling it while busy, and switches by itself once the shell has
+  it. Motion follows the shell's
   *reduce motion* again: the setting it was read from is gone in Dux
   Shell 2, which had left every busy animation in the plugin standing
   still.

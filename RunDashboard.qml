@@ -948,6 +948,67 @@ Item {
         return out;
     }
     // The status line at rest, as the overview's card had it
+    // ── Still behind ──
+    // The check says there is nothing to install, while packages the last
+    // run could not update are still on their old version. Both cannot be
+    // true of the same metadata: the check read a mirror that has not caught
+    // up yet (2 December: one check saw sixteen updates, the next none, the
+    // packages still old). Said in the band, with a check to try again.
+    readonly property var behindAsk: {
+        if (!resting || !widgetRoot || !widgetRoot.latestEdition)
+            return [];
+        return (widgetRoot.latestEdition.stories || []).filter(st => st.status === "error" && ((st.facts || {}).kind || "system") === "system" && (st.packages || []).length > 0 && st.to);
+    }
+    property var behind: []
+    property bool _behindAgain: false
+    onBehindAskChanged: probeBehind()
+    onCheckingChanged: if (!checking)
+        probeBehind()
+    function probeBehind() {
+        const ask = behindAsk;
+        if (ask.length === 0) {
+            behind = [];
+            return;
+        }
+        if (behindProbe.running) {
+            _behindAgain = true;
+            return;
+        }
+        behindProbe.command = Backend.installedVersionsCommand([].concat.apply([], ask.map(st => st.packages)));
+        behindProbe.running = true;
+    }
+    Process {
+        id: behindProbe
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const have = {};
+                for (const line of (text || "").split("\n")) {
+                    const parts = line.split("\t");
+                    if (parts.length === 2)
+                        (have[parts[0].trim()] = have[parts[0].trim()] || []).push(parts[1].trim());
+                }
+                const noEpoch = v => (v || "").replace(/^\d+:/, "");
+                // Behind: installed, and no installed build at the version
+                // the run was to bring. One not installed at all is not
+                // this story (it was removed since).
+                dash.behind = dash.behindAsk.filter(st => st.packages.some(p => (have[p] || []).length > 0 && !have[p].some(v => Ui.compareVersions(noEpoch(v), noEpoch(st.to)) >= 0)));
+            }
+        }
+        onRunningChanged: if (!running)
+            Qt.callLater(dash._behindRetry)
+    }
+    function _behindRetry() {
+        if (_behindAgain) {
+            _behindAgain = false;
+            probeBehind();
+        }
+    }
+    function behindLine() {
+        const names = behind.map(st => st.name);
+        const named = names.length > 4 ? Tr.t("%1 and %2 more").arg(names.slice(0, 4).join(", ")).arg(names.length - 4) : names.join(", ");
+        return (names.length === 1 ? Tr.t("Nothing to install, yet %1 from the last run is still on its old version.").arg(named) : Tr.t("Nothing to install, yet %1 from the last run are still on their old version.").arg(named)) + " " + Tr.t("The check may have read a mirror that has not caught up yet.");
+    }
+
     function restLine() {
         if (checking)
             return Tr.t("Checking for updates…");
@@ -1679,6 +1740,36 @@ Item {
                                 backgroundColor: Ui.buttonFill("tonal", false)
                                 textColor: Ui.buttonInk("tonal")
                                 onClicked: dash.backToNow()
+                            }
+                        }
+
+                        // Nothing to install, but the last run's failures
+                        // still on their old version: a lagging mirror
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: dash.resting && !dash.checking && dash.behind.length > 0
+                            spacing: Theme.spacingS
+                            DIcon {
+                                name: "sync_problem"
+                                size: 18
+                                color: Theme.warning
+                            }
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: dash.behind.length > 0 ? dash.behindLine() : ""
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.surfaceText
+                                wrapMode: Text.WordWrap
+                            }
+                            DButton {
+                                buttonHeight: 32
+                                horizontalPadding: Theme.spacingM
+                                iconName: "refresh"
+                                iconSize: 16
+                                text: Tr.t("Check again")
+                                backgroundColor: Ui.buttonFill("tonal", false)
+                                textColor: Ui.buttonInk("tonal")
+                                onClicked: SystemUpdateService.checkForUpdates()
                             }
                         }
 

@@ -977,5 +977,9 @@
     "Checking what still needs a restart…": "Nagaan wat nog een herstart nodig heeft…",
     "notes %1 of %2": "notities %1 van %2",
     "Release notes from the projects · %1 of %2 · waiting on %3…": "Release notes van de projecten · %1 van %2 · wacht op %3…",
-    "%1 and %2 more": "%1 en nog %2"
+    "%1 and %2 more": "%1 en nog %2",
+    "Nothing to install, yet %1 from the last run is still on its old version.": "Niets te installeren, maar %1 uit de laatste ronde staat nog op de oude versie.",
+    "Nothing to install, yet %1 from the last run are still on their old version.": "Niets te installeren, maar %1 uit de laatste ronde staan nog op de oude versie.",
+    "The check may have read a mirror that has not caught up yet.": "Mogelijk las de controle een mirror die nog niet bij is.",
+    "Check again": "Opnieuw controleren"
 }

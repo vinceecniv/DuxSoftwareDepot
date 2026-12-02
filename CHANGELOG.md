@@ -102,6 +102,10 @@ in-app when the plugin offers its own update.
   looks like. The details panel lists what was installed and what each
   repository offered. It used to say "not updated — try again" and
   nothing else.
+  When a check finds nothing to install while packages the last run could
+  not update are still on their old version, the band says so, names
+  them, and offers to check again: the check read a mirror that has not
+  caught up.
   The projects' own notes (release notes, the commits between two git
   builds) are fetched for what is ready to install too, and shown in full
   for what matters most. A kernel update and new firmware each get a card

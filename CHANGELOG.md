@@ -90,6 +90,18 @@ in-app when the plugin offers its own update.
   card says whether its notes are being fetched or not asked for yet. After a reboot, the last run's checks are made again, so a
   restart, a service or a program it said was still on the old version
   no longer stays listed.
+  The phases in the band say how long each has been going while the run
+  goes, and a new phase has room for its name at once instead of growing
+  out of a sliver. The strip for what is still being fetched keeps its
+  place, so the band no longer jumps when it comes and goes. *After this
+  run* says an app was never opened only of what the launcher lists: a
+  Flatpak runtime, driver, codec extension or SDK is not one.
+  A system pass that comes up with nothing to do, for packages the list
+  said had updates, now says so on their rows: the repositories it read
+  offered no newer build, which is what a mirror that has not caught up
+  looks like. The details panel lists what was installed and what each
+  repository offered. It used to say "not updated — try again" and
+  nothing else.
   The projects' own notes (release notes, the commits between two git
   builds) are fetched for what is ready to install too, and shown in full
   for what matters most. A kernel update and new firmware each get a card

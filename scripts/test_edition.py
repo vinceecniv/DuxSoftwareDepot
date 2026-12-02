@@ -118,6 +118,31 @@ with tempfile.TemporaryDirectory() as tmp:
     check(not edition.after_outdated({"after": {"at": 100}, "replay": True}, btime=200), "a replay keeps its checks")
     edition.launchable = real_launchable
 
+    # Only what the launcher lists can be "never opened": a Flatpak runtime,
+    # extension or SDK has no entry there
+    with tempfile.TemporaryDirectory() as apps:
+        def entry(name, extra=""):
+            with open(os.path.join(apps, name + ".desktop"), "w") as fh:
+                fh.write("[Desktop Entry]\nType=Application\nName=x\n" + extra)
+        entry("org.gimp.GIMP")
+        entry("musescore_musescore")
+        entry("org.example.Hidden", "NoDisplay=true\n")
+        os.environ["DSD_LAUNCHER_DIR"] = apps
+        check(edition.has_launcher_entry("flatpak", "org.gimp.GIMP"), "a Flatpak app is in the launcher")
+        check(not edition.has_launcher_entry("flatpak", "org.freedesktop.Platform.GL.default"), "a Flatpak runtime is not")
+        check(not edition.has_launcher_entry("flatpak", "org.example.Hidden"), "nor an entry the launcher hides")
+        check(edition.has_launcher_entry("snap", "musescore"), "a snap's entry is <snap>_<app>")
+        rt = {"lead": {"repo": "flatpak", "name": "org.freedesktop.Sdk"}, "parts": []}
+        check(edition.desktop_ids(rt, {}) == [], "a runtime has no launcher id")
+        old = {"ts": 1, "stories": [{"id": "flatpak/org.freedesktop.Sdk", "status": "done", "packages": [],
+                                     "facts": {"kind": "flatpak", "desktopIds": ["org.freedesktop.Sdk"], "uses": 0}},
+                                    {"id": "flatpak/org.gimp.GIMP", "status": "done", "packages": [],
+                                     "facts": {"kind": "flatpak", "desktopIds": ["org.gimp.GIMP"], "uses": 0}}]}
+        got = [c["story"] for c in edition.after(old, be="dnf", files={}, reboot=False, stale={}, started=lambda u: 0,
+                                                  usage={"x": 1}, now=2)["after"]["checks"] if c["kind"] == "unused"]
+        check(got == ["flatpak/org.gimp.GIMP"], "an older edition's runtime is not called unused either: %r" % got)
+        del os.environ["DSD_LAUNCHER_DIR"]
+
     # save, load, archive
     edition.save(ed)
     check(edition.load("latest")["ts"] == ed["ts"], "the latest edition loads")

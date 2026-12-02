@@ -355,10 +355,11 @@ def desktop_ids(story, files):
     """The launcher ids a story's apps are known by."""
     lead = story["lead"]
     repo = lead.get("repo")
-    if repo == "flatpak":
-        return [lead.get("name") or ""]
-    if repo == "snap":
-        return [lead.get("name") or ""]
+    if repo in ("flatpak", "snap"):
+        # Only an app the launcher lists: a runtime, an extension, a driver
+        # or an SDK has no entry, and is never one to be told it is unused
+        name = lead.get("name") or ""
+        return [name] if name and has_launcher_entry(repo, name) else []
     if repo == "appimage":
         return ["dsd-appimage-" + (lead.get("name") or "")]
     ids = []
@@ -367,6 +368,38 @@ def desktop_ids(story, files):
             if path.startswith("/usr/share/applications/") and path.endswith(".desktop") and launchable(path):
                 ids.append(os.path.basename(path)[:-len(".desktop")])
     return ids
+
+
+def _launcher_dirs(repo):
+    """Where Flatpak and snapd put the desktop entries of what they install."""
+    hook = _test_hook("DSD_LAUNCHER_DIR")
+    if hook:
+        return [hook]
+    if repo == "flatpak":
+        return [os.path.join(os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")),
+                             "flatpak/exports/share/applications"),
+                "/var/lib/flatpak/exports/share/applications"]
+    if repo == "snap":
+        return ["/var/lib/snapd/desktop/applications"]
+    return []
+
+
+def has_launcher_entry(repo, name):
+    """Whether a Flatpak or snap has an app in the launcher. A Flatpak's
+    entry is named after its id; a snap's after the snap and the app,
+    <snap>_<app>.desktop."""
+    for d in _launcher_dirs(repo):
+        try:
+            entries = os.listdir(d)
+        except OSError:
+            continue
+        for e in entries:
+            if not e.endswith(".desktop"):
+                continue
+            stem = e[:-len(".desktop")]
+            if (stem == name or (repo == "snap" and stem.startswith(name + "_"))) and launchable(os.path.join(d, e)):
+                return True
+    return False
 
 
 def launchable(path):
@@ -915,6 +948,10 @@ def after(ed, be=None, files=None, reboot=None, stale=None, started=None, usage=
     if usage:
         for s in done:
             ids = s["facts"].get("desktopIds") or []
+            # Editions from before runtimes were told apart still carry
+            # their id: asked again here
+            if s["facts"].get("kind") in ("flatpak", "snap"):
+                ids = [i for i in ids if has_launcher_entry(s["facts"]["kind"], i)]
             if not ids or s["id"] in stale or s["facts"].get("role"):
                 continue
             last = s["facts"].get("lastUsed") or 0

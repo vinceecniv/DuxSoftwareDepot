@@ -1616,12 +1616,13 @@ Item {
                         readonly property bool split: dash.ringAction === "update"
                         readonly property string half: !ringHover.hovered ? "" : (split ? (ringHover.point.position.x < width / 2 ? "update" : "check") : dash.ringAction)
 
-                        // The shell's own ring, as the battery popout draws it:
-                        // a thin track, the fill apart from it by a gap, and a
-                        // fill that waves while something is under way (the
-                        // battery's does while it charges). How far it is when
-                        // that is known; turning when it is not yet.
-                        DCircularWavyProgress {
+                        // What the ring shows, whichever draws it. The shell's
+                        // wavy ring when the shell has one (Dux Shell 2.1 and
+                        // later); before that, the plugin's own simpler ring.
+                        // The wavy one is loaded by file name, so a shell that
+                        // lacks its type fails only that load, not this window,
+                        // and the simple one takes its place.
+                        Item {
                             id: ring
                             anchors.fill: parent
                             property real frac: dash.live ? (dash.engine.overallFraction || 0) : dash.checkShown ? (dash.host ? dash.host.checkFraction || 0 : 0) : (dash.pending ? 0 : 1)
@@ -1633,25 +1634,19 @@ Item {
                                 }
                             }
                             readonly property bool busy: dash.live || dash.checkShown
-                            progress: frac
-                            indeterminate: busy && frac <= 0.01
-                            wavy: busy && dash.motion
-                            // The battery's wave rests near either end, where it
-                            // would read as noise; a run or a check is under way
-                            // the whole time, and its estimate stops short at 95%
-                            amplitudeFunction: p => p > 0.02 && p < 0.999 ? 1 : 0
-                            waveSpeed: dash.visible ? wavelength : 0
-                            gapSize: Theme.spacingS
-                            strokeWidth: Theme.spacingXS
-                            trackStrokeWidth: Theme.spacingXS
+                            readonly property bool waving: busy && dash.motion
+                            readonly property bool shown: dash.visible
                             // At rest the ring is quiet: the accent is for when
                             // there is something to do
-                            color: dash.resting && !dash.checkShown ? Theme.withAlpha(Theme.surfaceVariantText, 0.45) : (!dash.live && !dash.resting && dash.edition && dash.failedTotal > 0 ? Ui.failColor : Theme.primary)
+                            readonly property color arc: dash.resting && !dash.checkShown ? Theme.withAlpha(Theme.surfaceVariantText, 0.45) : (!dash.live && !dash.resting && dash.edition && dash.failedTotal > 0 ? Ui.failColor : Theme.primary)
                             // Ready to go: the empty ring breathes in the accent,
                             // and fills when the pointer is on it
                             property real glow: 0
                             readonly property bool inviting: dash.ringAction === "update"
-                            trackColor: !inviting ? Theme.secondaryContainer : (ringHover.hovered ? Theme.primary : Theme.withAlpha(Theme.primary, 0.3 + glow * 0.5))
+                            readonly property color invitingTrack: ringHover.hovered ? Theme.primary : Theme.withAlpha(Theme.primary, 0.3 + glow * 0.5)
+                            function withAlpha(hex, a) {
+                                return dash.withAlpha(hex, a);
+                            }
                             SequentialAnimation on glow {
                                 running: ring.inviting && !ringHover.hovered && dash.visible
                                 loops: Animation.Infinite
@@ -1667,6 +1662,19 @@ Item {
                                     duration: 1400
                                     easing.type: Easing.InOutSine
                                 }
+                            }
+
+                            Loader {
+                                id: wavyRing
+                                anchors.fill: parent
+                                source: Qt.resolvedUrl("WavyRing.qml")
+                                onLoaded: item.ring = ring
+                            }
+                            Loader {
+                                anchors.fill: parent
+                                active: wavyRing.status === Loader.Error
+                                source: Qt.resolvedUrl("SimpleRing.qml")
+                                onLoaded: item.ring = ring
                             }
                         }
 

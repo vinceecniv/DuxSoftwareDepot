@@ -293,6 +293,42 @@ def enable_copr(project):
     return True
 
 
+def _evr_newer(a, b):
+    """Whether package a is a newer build than b: epoch, version, release."""
+    ea, eb = int(a.get_epoch() or 0), int(b.get_epoch() or 0)
+    if ea != eb:
+        return ea > eb
+    v = libdnf5.rpm.rpmvercmp(a.get_version(), b.get_version())
+    if v:
+        return v > 0
+    return libdnf5.rpm.rpmvercmp(a.get_release(), b.get_release()) > 0
+
+
+def _offered(base, names):
+    """Per package: what is installed and the newest build each repository
+    offers, as lines for the details panel."""
+    lines = []
+    for name in names:
+        try:
+            installed = libdnf5.rpm.PackageQuery(base)
+            installed.filter_name([name])
+            installed.filter_installed()
+            have = sorted({p.get_evr() for p in installed})
+            available = libdnf5.rpm.PackageQuery(base)
+            available.filter_name([name])
+            available.filter_available()
+            best = {}
+            for p in available:
+                repo = p.get_repo_id()
+                if repo not in best or _evr_newer(p, best[repo]):
+                    best[repo] = p
+            offers = ", ".join("%s %s" % (r, best[r].get_evr()) for r in sorted(best)) or "none"
+            lines.append("%s: installed %s; offered: %s" % (name, ", ".join(have) or "none", offers))
+        except Exception as exc:
+            lines.append("%s: could not be looked up (%s)" % (name, exc))
+    return lines
+
+
 def expire_repos(base):
     """`dnf5 --refresh`, done the way dnf5 does it.
 
@@ -434,6 +470,20 @@ def run(action, specs, dry_run=False, copr=""):
             print("\n".join(logs), file=sys.stderr)
             emit({"event": "error",
                   "message": "a dependency conflict is holding back: "
+                             + ", ".join(spec.partition("=")[0] for spec in specs)})
+        elif specs and action == "upgrade" and not dry_run:
+            # Nothing to do and nothing said: the repositories, as this
+            # transaction sees them, have no newer build than what is
+            # installed. The list said otherwise, so the two did not read the
+            # same metadata — the list is built as the user, this as root,
+            # each from its own cache and possibly its own mirror, and a
+            # mirror that has not caught up yet offers yesterday's packages.
+            # On 2 December a run of sixteen installed the shell alone that
+            # way, the other fourteen "not updated — try again" with nothing
+            # behind it. Say what the repositories offered, per package.
+            print("\n".join(_offered(base, [spec.partition("=")[0] for spec in specs])), file=sys.stderr)
+            emit({"event": "error",
+                  "message": "the repositories offered no newer build just now (a mirror may not have caught up yet): "
                              + ", ".join(spec.partition("=")[0] for spec in specs)})
         emit({"event": "done", "ok": True, "failed": [], "nothingToDo": True})
         return 0

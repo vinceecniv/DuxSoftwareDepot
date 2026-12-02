@@ -106,6 +106,12 @@ in-app when the plugin offers its own update.
   not update are still on their old version, the band says so, names
   them, and offers to check again: the check read a mirror that has not
   caught up.
+  The ring in the band is the shell's own, drawn as the battery popout
+  draws it: a thin track, the fill apart from it, and a fill that waves
+  while a run or a check is under way. Motion follows the shell's
+  *reduce motion* again: the setting it was read from is gone in Dux
+  Shell 2, which had left every busy animation in the plugin standing
+  still.
   The projects' own notes (release notes, the commits between two git
   builds) are fetched for what is ready to install too, and shown in full
   for what matters most. A kernel update and new firmware each get a card

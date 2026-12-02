@@ -178,7 +178,10 @@ Item {
     // before 1.2.0 — and none at all where motion is off or reduced, where
     // the colour and the text already say that something is running.
     readonly property int busyCycle: 1000
-    readonly property bool busyMotion: Theme.currentAnimationBaseDuration > 0 && SettingsData.reduceMotion !== true
+    // Dux Shell 2 says it as Theme.reduceMotion (motion switched off, or
+    // reduced); currentAnimationBaseDuration, which this read before, is gone
+    // there, and reading it made every busy motion in the plugin stand still
+    readonly property bool busyMotion: Theme.reduceMotion !== undefined ? Theme.reduceMotion !== true : SettingsData.reduceMotion !== true
 
     // rpm's ordering of two version strings (rpmvercmp): runs of digits
     // compare as numbers, runs of letters as text, a number beats a letter,

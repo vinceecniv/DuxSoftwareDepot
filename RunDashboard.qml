@@ -1486,20 +1486,42 @@ Item {
                         readonly property bool split: dash.ringAction === "update"
                         readonly property string half: !ringHover.hovered ? "" : (split ? (ringHover.point.position.x < width / 2 ? "update" : "check") : dash.ringAction)
 
-                        Canvas {
+                        // The shell's own ring, as the battery popout draws it:
+                        // a thin track, the fill apart from it by a gap, and a
+                        // fill that waves while something is under way (the
+                        // battery's does while it charges). How far it is when
+                        // that is known; turning when it is not yet.
+                        DCircularWavyProgress {
                             id: ring
                             anchors.fill: parent
                             property real frac: dash.live ? (dash.engine.overallFraction || 0) : dash.checkShown ? (dash.host ? dash.host.checkFraction || 0 : 0) : (dash.pending ? 0 : 1)
                             Behavior on frac {
                                 NumberAnimation {
-                                    duration: 700
-                                    easing.type: Easing.OutCubic
+                                    duration: Theme.expressiveDurations.expressiveSlowEffects
+                                    easing.type: Easing.BezierSpline
+                                    easing.bezierCurve: Theme.expressiveCurves.expressiveSlowEffects
                                 }
                             }
+                            readonly property bool busy: dash.live || dash.checkShown
+                            progress: frac
+                            indeterminate: busy && frac <= 0.01
+                            wavy: busy && dash.motion
+                            // The battery's wave rests near either end, where it
+                            // would read as noise; a run or a check is under way
+                            // the whole time, and its estimate stops short at 95%
+                            amplitudeFunction: p => p > 0.02 && p < 0.999 ? 1 : 0
+                            waveSpeed: dash.visible ? wavelength : 0
+                            gapSize: Theme.spacingS
+                            strokeWidth: Theme.spacingXS
+                            trackStrokeWidth: Theme.spacingXS
+                            // At rest the ring is quiet: the accent is for when
+                            // there is something to do
+                            color: dash.resting && !dash.checkShown ? Theme.withAlpha(Theme.surfaceVariantText, 0.45) : (!dash.live && !dash.resting && dash.edition && dash.failedTotal > 0 ? Ui.failColor : Theme.primary)
                             // Ready to go: the empty ring breathes in the accent,
                             // and fills when the pointer is on it
                             property real glow: 0
                             readonly property bool inviting: dash.ringAction === "update"
+                            trackColor: !inviting ? Theme.secondaryContainer : (ringHover.hovered ? Theme.primary : Theme.withAlpha(Theme.primary, 0.3 + glow * 0.5))
                             SequentialAnimation on glow {
                                 running: ring.inviting && !ringHover.hovered && dash.visible
                                 loops: Animation.Infinite
@@ -1515,73 +1537,6 @@ Item {
                                     duration: 1400
                                     easing.type: Easing.InOutSine
                                 }
-                            }
-                            onGlowChanged: requestPaint()
-                            onInvitingChanged: requestPaint()
-                            Connections {
-                                target: ringHover
-                                function onHoveredChanged() {
-                                    ring.requestPaint();
-                                }
-                            }
-                            // At rest the ring is quiet: the accent is for when
-                            // there is something to do
-                            readonly property color arc: dash.resting && !dash.checkShown ? Theme.withAlpha(Theme.surfaceVariantText, 0.45) : (!dash.live && !dash.resting && dash.edition && dash.failedTotal > 0 ? Ui.failColor : Theme.primary)
-                            onFracChanged: requestPaint()
-                            onArcChanged: requestPaint()
-                            onPaint: {
-                                const ctx = getContext("2d");
-                                ctx.reset();
-                                const r = width / 2 - 6;
-                                ctx.lineWidth = 7;
-                                ctx.lineCap = "round";
-                                ctx.strokeStyle = !inviting ? Theme.withAlpha(Theme.surfaceText, 0.1) : (ringHover.hovered ? Theme.primary : Theme.withAlpha(Theme.primary, 0.3 + glow * 0.5));
-                                ctx.beginPath();
-                                ctx.arc(width / 2, height / 2, r, 0, Math.PI * 2);
-                                ctx.stroke();
-                                if (frac <= 0)
-                                    return;
-                                ctx.strokeStyle = arc;
-                                ctx.beginPath();
-                                ctx.arc(width / 2, height / 2, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.001, frac));
-                                ctx.stroke();
-                            }
-                        }
-
-                        // Activity: a comet circling inside the ring while the
-                        // run goes, the ring itself saying how far it is. Turned
-                        // by the render thread, so it keeps going smoothly even
-                        // when the window is busy.
-                        Canvas {
-                            id: orbit
-                            anchors.fill: parent
-                            // Also while a check runs: the same question, still being asked
-                            visible: dash.live || dash.checkShown
-                            readonly property color tint: Qt.lighter(Theme.primary, Theme.isLightMode ? 1.25 : 1.45)
-                            onTintChanged: requestPaint()
-                            onPaint: {
-                                const ctx = getContext("2d");
-                                ctx.reset();
-                                // On the ring itself: a lighter sheen that runs
-                                // over the fill and the empty track alike
-                                const r = width / 2 - 6, cx = width / 2, cy = height / 2;
-                                ctx.lineWidth = 7;
-                                ctx.lineCap = "butt";
-                                const parts = 24, length = Math.PI * 0.8;
-                                for (let i = 0; i < parts; i++) {
-                                    const k = (i + 1) / parts;
-                                    ctx.strokeStyle = dash.withAlpha(String(tint), k * k * 0.75);
-                                    ctx.beginPath();
-                                    ctx.arc(cx, cy, r, -Math.PI / 2 + length * i / parts, -Math.PI / 2 + length * (i + 1) / parts);
-                                    ctx.stroke();
-                                }
-                            }
-                            RotationAnimator on rotation {
-                                running: orbit.visible && dash.visible
-                                from: 0
-                                to: 360
-                                duration: 1600
-                                loops: Animation.Infinite
                             }
                         }
 
@@ -1604,7 +1559,8 @@ Item {
                             onPaint: {
                                 const ctx = getContext("2d");
                                 ctx.reset();
-                                const r = width / 2 - 11, cx = width / 2, cy = height / 2;
+                                // Inside the ring and its gap
+                                const r = width / 2 - Theme.spacingXS - Theme.spacingS, cx = width / 2, cy = height / 2;
                                 ctx.fillStyle = dash.withAlpha(String(Theme.primary), 0.14);
                                 ctx.beginPath();
                                 if (lit === "update")

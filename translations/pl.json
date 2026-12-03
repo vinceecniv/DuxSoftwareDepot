@@ -685,7 +685,6 @@
     "Update run · live": "Przebieg aktualizacji · na żywo",
     "View the last run": "Zobacz ostatni przebieg",
     "Website ↗": "Strona ↗",
-    "What is new": "Co nowego",
     "apps still on the old version": "aplikacje wciąż w starej wersji",
     "authorise": "autoryzacja",
     "bug fix": "poprawka błędu",
@@ -710,7 +709,6 @@
     "new": "nowość",
     "new %1": "nowość %1",
     "no CVE number": "brak numeru CVE",
-    "no notes": "brak informacji",
     "not installed": "nie zainstalowano",
     "open": "otwarte",
     "opened %1× via the launcher": "otwarto %1× z launchera",
@@ -768,7 +766,6 @@
     "A new major version: from %1 to %2.": "Nowa główna wersja: z %1 na %2.",
     "A routine build: it came along in recent runs too.": "Rutynowa kompilacja: pojawiała się też w ostatnich przebiegach.",
     "From %1 to %2.": "Z %1 na %2.",
-    "In short": "W skrócie",
     "It fixes %1 known vulnerabilities, rated %2.": "Łata znane luki (%1), waga %2.",
     "It fixes a known vulnerability, rated %1.": "Łata jedną znaną lukę, waga %1.",
     "It is part of your desktop.": "To część twojego pulpitu.",
@@ -784,6 +781,5 @@
     "You opened it %1× via the launcher.": "Otwarto to %1× z launchera.",
     "New build of %1, your desktop: %2 commits": "Nowa kompilacja %1, twój pulpit: commity: %2",
     "New kernel: %1": "Nowe jądro: %1",
-    "No sizes known yet": "Rozmiary jeszcze nieznane",
     "One commit since the previous build.": "Jeden commit od poprzedniej kompilacji."
 }

@@ -112,6 +112,17 @@ in-app when the plugin offers its own update.
   *reduce motion* again: the setting it was read from is gone in Dux
   Shell 2, which had left every busy animation in the plugin standing
   still.
+  Every update of a run is now a small tile in one grid, where *In short*
+  was: its icon, its name, the version it goes to (and before a run its
+  download size), and what it is about as symbols — a shield in the
+  colour of its severity, the kernel, the desktop, a service that runs
+  here, a favourite, an app used often, a major version, a routine build —
+  with a legend of the ones on screen. During a run each tile fills as its
+  packages download and install, and is ticked or marked failed. A moment
+  on a tile shows its story card; pressing it opens all of it: the whole
+  sentence, size, packages, when it downloaded and installed, every note,
+  and the links. *To download* and *What is new* are gone: the grid holds
+  both.
   The projects' own notes (release notes, the commits between two git
   builds) are fetched for what is ready to install too, and shown in full
   for what matters most. A kernel update and new firmware each get a card

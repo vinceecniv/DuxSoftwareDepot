@@ -260,13 +260,6 @@ Item {
             return "space_dashboard";
         return Ui.sourceIcon(f.kind === "system" ? "" : f.kind);
     }
-    // Shown in "In short" already: the list below keeps them folded
-    readonly property var shortSubs: stories.slice(1, 3).filter(x => x.rank >= 10 || cvesOf(x) >= 0)
-    readonly property var inShort: stories.slice(0, 1).map(x => x.id).concat(shortSubs.map(x => x.id))
-    // "What is new" only when it adds something: every project once more
-    // under the few "In short" lifts out, not the same ones twice
-    readonly property bool feedShown: stories.length > inShort.length
-
     // The link under a story's lines, to the ones left out. With nothing
     // shown above it, it offers them, rather than "and 1 routine commit"
     // under a sentence that already counts that very commit
@@ -283,21 +276,16 @@ Item {
     function storyById(id) {
         return stories.find(st => st.id === id) || null;
     }
-    // The lists by id, changed only when the projects in them change: the
-    // notes arriving later then fill the cards on screen instead of
+    // The tiles by id, changed only when the projects in them change: the
+    // notes arriving later then fill the tiles on screen instead of
     // building them anew
     property var feedIds: []
-    property var subIds: []
     function _syncIds() {
         const f = feedStories.map(st => st.id);
         if (f.join("\n") !== feedIds.join("\n"))
             feedIds = f;
-        const sub = shortSubs.map(st => st.id);
-        if (sub.join("\n") !== subIds.join("\n"))
-            subIds = sub;
     }
     onFeedStoriesChanged: _syncIds()
-    onShortSubsChanged: _syncIds()
 
     // The notes are still on their way: edition.py says, story by story,
     // which it asks the projects for (widgetRoot.notesProgress)
@@ -453,7 +441,7 @@ Item {
         return "";
     }
 
-    // The order of "What is new": relevance, security, size, newest, name
+    // The order of the tiles: relevance, security, size, name
     property string feedOrder: "relevance"
     readonly property var feedStories: {
         const list = stories.slice();
@@ -462,19 +450,92 @@ Item {
             return list.sort((a, b) => cvesOf(b) - cvesOf(a) || b.rank - a.rank);
         case "size":
             return list.sort((a, b) => storyBytes(b) - storyBytes(a) || b.rank - a.rank);
-        case "newest":
-            // What the project dated (a release, the last commit); the rest
-            // after, by relevance
-            return list.sort((a, b) => (b.notesDate || 0) - (a.notesDate || 0) || b.rank - a.rank);
         case "name":
             return list.sort((a, b) => a.name.localeCompare(b.name));
         }
-        // Every project is listed; what "In short" already tells stays
-        // folded here. Something worth reading first: routine commits alone
-        // are not that
-        const readable = st => inShort.indexOf(st.id) >= 0 || pickNotes(st, 1).lines.length > 0;
-        return list.filter(readable).concat(list.filter(st => !readable(st)));
+        return list;
     }
+
+    // ── Tiles ──
+    // How far a story is, 0 to 1: its packages' share of the work, each
+    // weighed alike. The engine puts a download at 0.7 of a package.
+    function storyFill(st) {
+        if (!st || pending || preparing)
+            return 0;
+        if (!live && !settling)
+            return 1;
+        const states = engine.itemStates || ({});
+        const keys = st.id.indexOf("system/") === 0 ? (st.packages || []).map(n => "system/" + n) : [st.id];
+        let sum = 0, n = 0;
+        for (const k of keys) {
+            const s = states[k];
+            if (!s)
+                continue;
+            n++;
+            sum += s.status === "done" || s.status === "error" ? 1 : Math.max(0, Math.min(1, s.fraction || 0));
+        }
+        return n ? sum / n : 0;
+    }
+    // What a story is about, as symbols: each {key, icon, color, label}.
+    // The same facts as its labels (chipsOf), in the same order.
+    function marks(st) {
+        if (!st)
+            return [];
+        const f = st.facts || ({});
+        const out = [];
+        if (cvesOf(st) >= 0) {
+            const sev = f.advisory ? f.advisory.severity || "" : "";
+            const n = cvesOf(st);
+            out.push({ key: "security", icon: "shield", color: sev ? severityColor(sev) : Ui.failColor, label: Tr.t("security") + (sev ? " · " + severityLabel(sev) : "") + (n > 0 ? " · " + (n === 1 ? Tr.t("1 CVE") : Tr.t("%1 CVEs").arg(n)) : "") });
+        }
+        if (f.role === "kernel")
+            out.push({ key: "kernel", icon: "memory", color: Theme.tertiary, label: Tr.t("kernel") });
+        else if (f.role === "desktop")
+            out.push({ key: "desktop", icon: "space_dashboard", color: Theme.tertiary, label: Tr.t("your desktop") });
+        if ((f.services || []).length)
+            out.push({ key: "service", icon: "settings_suggest", color: Theme.tertiary, label: f.services.map(u => Tr.t("%1 is running").arg(u.replace(/\.service$/, ""))).join(", ") });
+        if (st.fav)
+            out.push({ key: "favorite", icon: "star", color: Theme.primary, label: Tr.t("favorite") });
+        const use = usage(f);
+        if (use === "daily" || use === "often")
+            out.push({ key: "popular", icon: "local_fire_department", color: Theme.primary, label: usageWord(f) });
+        else if (use !== "")
+            out.push({ key: "used", icon: "person", color: Theme.surfaceVariantText, label: usageWord(f) });
+        if (f.jump === "major")
+            out.push({ key: "major", icon: "new_releases", color: Theme.secondary, label: Tr.t("major version") });
+        if (st.routine)
+            out.push({ key: "routine", icon: "autorenew", color: Theme.surfaceVariantText, label: Tr.t("updated often") });
+        return out;
+    }
+    // The symbols in use on the tiles, each once, with what it means
+    readonly property var markLegend: {
+        const words = {
+            security: Tr.t("security"),
+            kernel: Tr.t("kernel"),
+            desktop: Tr.t("your desktop"),
+            service: Tr.t("runs here"),
+            favorite: Tr.t("favorite"),
+            popular: Tr.t("used often"),
+            used: Tr.t("you use it"),
+            major: Tr.t("major version"),
+            routine: Tr.t("updated often")
+        };
+        const seen = {}, out = [];
+        for (const st of stories)
+            for (const m of marks(st))
+                if (!seen[m.key]) {
+                    seen[m.key] = true;
+                    out.push({ key: m.key, icon: m.icon, color: m.key === "security" ? Ui.failColor : m.color, label: words[m.key] || m.label });
+                }
+        const order = Object.keys(words);
+        return out.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+    }
+    // The tile under the pointer, after a moment, and where it is; the
+    // story opened in full
+    property string hoverId: ""
+    property var hoverRect: null
+    property string detailId: ""
+    readonly property var detailStory: detailId !== "" ? storyById(detailId) : null
 
     function toggleFavorite(id) {
         if (widgetRoot && typeof widgetRoot.toggleFavorite === "function")
@@ -1880,17 +1941,66 @@ Item {
                 }
             }
 
-            // ── In short ──
-            // The run told in words: one sentence for all of it, then the
-            // stories that matter most, each with what it means here
+            // ── The updates ──
+            // Every update of the run as a small tile, in the order that
+            // matters: what it is, where it goes, and what it is about as
+            // symbols. While the run goes each tile fills as its packages
+            // download and install. Hovered, a tile shows its story; pressed,
+            // all of it.
             Panel {
-                id: shortPanel
+                id: tilesPanel
                 Layout.columnSpan: grid.wide ? 2 : 1
                 Layout.preferredWidth: grid.width
-                title: Tr.t("In short")
+                title: Tr.t("Updates")
+                note: {
+                    const n = dash.stories.length;
+                    const head = n === 1 ? Tr.t("1 project") : Tr.t("%1 projects").arg(n);
+                    if (dash.live) {
+                        const done = dash.stories.filter(st => dash.storyState(st) === "done").length;
+                        return head + " · " + Tr.t("%1 done").arg(done);
+                    }
+                    if (dash.pending && dash.totalBytes > 0)
+                        return head + " · " + (dash.plan ? dash.downloadText : dash.bytes(dash.totalBytes));
+                    return head;
+                }
                 visible: dash.edition !== null && dash.stories.length > 0
-                readonly property var lead: dash.stories.length ? dash.stories[0] : null
-                readonly property var subs: dash.shortSubs
+                tools: Component {
+                    Row {
+                        spacing: Theme.spacingS
+                        StyledText {
+                            text: Tr.t("Sort:")
+                            font.pixelSize: Theme.fontSizeSmall - 2
+                            color: Theme.surfaceVariantText
+                        }
+                        Repeater {
+                            model: [["relevance", Tr.t("relevance")], ["security", Tr.t("security")], ["size", Tr.t("size")], ["name", Tr.t("name")]]
+                            delegate: StyledText {
+                                required property var modelData
+                                readonly property bool on: dash.feedOrder === modelData[0]
+                                text: modelData[1]
+                                font.pixelSize: Theme.fontSizeSmall - 2
+                                font.weight: on ? Font.DemiBold : Font.Normal
+                                font.underline: sortHover.hovered && !on
+                                color: on ? Theme.primary : Theme.surfaceVariantText
+                                HoverHandler {
+                                    id: sortHover
+                                    cursorShape: Qt.PointingHandCursor
+                                }
+                                Tip {
+                                    visible: sortHover.hovered && parent.modelData[0] === "relevance"
+                                    maxWidth: 340
+                                    y: parent.height + 4
+                                    x: -width + parent.width
+                                    z: 10
+                                    text: Tr.t("First what touches this system: security fixes, services that run here, the kernel. Then your favourites, your desktop, the apps you use, and the size of the step.")
+                                }
+                                TapHandler {
+                                    onTapped: dash.feedOrder = parent.modelData[0]
+                                }
+                            }
+                        }
+                    }
+                }
 
                 StyledText {
                     Layout.fillWidth: true
@@ -1900,28 +2010,47 @@ Item {
                     wrapMode: Text.WordWrap
                 }
 
-                // The lead across the width, the others in a row beneath it,
-                // all of a row as tall as its tallest: no gaps between them
-                StoryCard {
-                    Layout.fillWidth: true
-                    st: shortPanel.lead
-                    big: true
-                }
-
-                RowLayout {
-                    id: subRow
-                    visible: shortPanel.subs.length > 0
+                Flow {
+                    id: tileFlow
                     Layout.fillWidth: true
                     spacing: Theme.spacingS
-                    readonly property real cell: (width - spacing * (shortPanel.subs.length - 1)) / Math.max(1, shortPanel.subs.length)
+                    // As many columns as fit at the smallest width, the room
+                    // shared out so every row ends at the edge
+                    readonly property int cols: Math.max(1, Math.floor((width + spacing) / (176 + spacing)))
+                    readonly property real tileW: Math.floor((width - spacing * (cols - 1)) / cols)
                     Repeater {
-                        model: dash.subIds
-                        delegate: StoryCard {
-                            required property var modelData
-                            Layout.preferredWidth: subRow.cell
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
+                        model: dash.feedIds
+                        delegate: UpdateTile {
+                            required property string modelData
+                            width: tileFlow.tileW
                             st: dash.storyById(modelData)
+                        }
+                    }
+                }
+
+                // What the symbols mean: only the ones on screen
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Theme.spacingM
+                    visible: dash.markLegend.length > 0
+                    Repeater {
+                        model: dash.markLegend
+                        delegate: Row {
+                            required property var modelData
+                            spacing: 4
+                            DIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: modelData.icon
+                                size: 14
+                                filled: true
+                                color: modelData.color
+                            }
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData.label
+                                font.pixelSize: Theme.fontSizeSmall - 2
+                                color: Theme.surfaceVariantText
+                            }
                         }
                     }
                 }
@@ -2127,89 +2256,7 @@ Item {
                 spacing: Theme.spacingS
                 // From the same facts as the panels in it, never from their
                 // visibility, which follows this one's
-                visible: dash.pending || (dash.resting && dash.host !== null) || (dash.stories.length > 0 && !dash.pending && !dash.resting)
-
-                // ── To download (before a run) ──
-                Panel {
-                    id: sizePanel
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    title: Tr.t("to download")
-                    // What each project downloads once the resolver has said;
-                    // the package size until then
-                    note: dash.plan ? Tr.t("download, %1 in all").arg(dash.downloadText) : Tr.t("package size")
-                    visible: dash.pending
-                    property bool all: false
-                    readonly property var sized: dash.stories.map(st => ({
-                                name: st.name,
-                                bytes: dash.storyBytes(st)
-                            })).filter(r => r.bytes > 0).sort((a, b) => b.bytes - a.bytes)
-                    // As many rows as the column beside it leaves room for, ten
-                    // at least; the rest behind "Show all"
-                    readonly property int rowH: 20
-                    readonly property int fit: {
-                        // Only beside a column is there a height to match. In
-                        // one column there is nothing alongside it, and taking
-                        // that column's height anyway left this card towering
-                        // over the ones above it.
-                        if (!grid.wide)
-                            return 10;
-                        const room = sideColumn.implicitHeight - (implicitHeight - bodyHeight) - 28;
-                        return Math.max(10, Math.floor((room + Theme.spacingS) / (rowH + Theme.spacingS)));
-                    }
-                    readonly property var rows: all || sized.length <= fit ? sized : sized.slice(0, fit)
-                    readonly property int unsized: dash.stories.length - sized.length
-                    readonly property real most: rows.length ? rows[0].bytes : 1
-
-                    StyledText {
-                        visible: sizePanel.rows.length === 0
-                        text: Tr.t("No sizes known yet")
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceVariantText
-                    }
-                    Repeater {
-                        model: sizePanel.rows
-                        delegate: RowLayout {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: sizePanel.rowH
-                            spacing: Theme.spacingS
-                            StyledText {
-                                Layout.preferredWidth: Math.min(170, sizePanel.width * 0.3)
-                                horizontalAlignment: Text.AlignRight
-                                text: modelData.name
-                                font.pixelSize: Theme.fontSizeSmall - 1
-                                color: Theme.surfaceText
-                                wrapMode: Text.NoWrap
-                                elide: Text.ElideRight
-                            }
-                            Item {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 12
-                                Rectangle {
-                                    width: Math.max(3, parent.width * modelData.bytes / sizePanel.most)
-                                    height: parent.height
-                                    radius: 3
-                                    color: dash.series[0]
-                                }
-                            }
-                            StyledText {
-                                Layout.preferredWidth: 64
-                                text: dash.bytes(modelData.bytes)
-                                font.pixelSize: Theme.fontSizeSmall - 1
-                                font.family: Theme.monoFontFamily || "monospace"
-                                color: Theme.surfaceVariantText
-                            }
-                        }
-                    }
-                    MoreLine {
-                        shown: sizePanel.rows.length
-                        total: sizePanel.sized.length
-                        all: sizePanel.all
-                        onToggled: sizePanel.all = !sizePanel.all
-                        extra: sizePanel.unsized > 0 ? (sizePanel.unsized === 1 ? Tr.t("1 without a known size") : Tr.t("%1 without a known size").arg(sizePanel.unsized)) : ""
-                    }
-                }
+                visible: (dash.resting && dash.host !== null) || (dash.stories.length > 0 && !dash.pending && !dash.resting && !dash.preparing)
 
                 // ── System (at rest) ──
                 Panel {
@@ -2379,7 +2426,10 @@ Item {
             // ── What it means: security, and what follows ──
             ColumnLayout {
                 id: sideColumn
-                Layout.preferredWidth: grid.half
+                // Before a run the left side has nothing: the tiles above
+                // say what is downloaded, so this one takes the width
+                Layout.columnSpan: grid.wide && !leftColumn.visible ? 2 : 1
+                Layout.preferredWidth: grid.wide && !leftColumn.visible ? grid.width : grid.half
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.alignment: Qt.AlignTop
@@ -2892,322 +2942,6 @@ Item {
 
             }
 
-            // ── What is new ──
-            // ── What is new ──
-            Panel {
-                id: feedPanel
-                // The whole width while the run goes, when there is nothing
-                // to put beside it yet
-                Layout.columnSpan: grid.wide ? 2 : 1
-                Layout.preferredWidth: grid.width
-                title: Tr.t("What is new")
-                note: dash.notesMine && dash.notesProgress.total > 0 ? Tr.t("notes %1 of %2").arg(dash.notesProgress.done).arg(dash.notesProgress.total) : ""
-                // The order, as a row of words: the one in use in the accent
-                tools: Component {
-                    Row {
-                        spacing: Theme.spacingS
-                        StyledText {
-                            text: Tr.t("Sort:")
-                            font.pixelSize: Theme.fontSizeSmall - 2
-                            color: Theme.surfaceVariantText
-                        }
-                        Repeater {
-                            model: [["relevance", Tr.t("relevance")], ["security", Tr.t("security")], ["size", Tr.t("size")], ["newest", Tr.t("newest")], ["name", Tr.t("name")]]
-                            delegate: StyledText {
-                                required property var modelData
-                                readonly property bool on: dash.feedOrder === modelData[0]
-                                text: modelData[1]
-                                font.pixelSize: Theme.fontSizeSmall - 2
-                                font.weight: on ? Font.DemiBold : Font.Normal
-                                font.underline: sortHover.hovered && !on
-                                color: on ? Theme.primary : Theme.surfaceVariantText
-                                HoverHandler {
-                                    id: sortHover
-                                    cursorShape: Qt.PointingHandCursor
-                                }
-                                // Why this order, where the order is chosen
-                                Tip {
-                                    visible: sortHover.hovered && parent.modelData[0] === "relevance"
-                                    maxWidth: 340
-                                    y: parent.height + 4
-                                    x: -width + parent.width
-                                    z: 10
-                                    text: Tr.t("First what touches this system: security fixes, services that run here, the kernel. Then your favourites, your desktop, the apps you use, and the size of the step.")
-                                }
-                                TapHandler {
-                                    onTapped: dash.feedOrder = parent.modelData[0]
-                                }
-                            }
-                        }
-                    }
-                }
-                visible: dash.feedShown
-
-                DListView {
-                    id: feed
-                    Layout.fillWidth: true
-                    // As tall as the window leaves room for, the card's own
-                    // header taken off: scrolled to, it shows as many
-                    // updates as fit, never fewer than it used to
-                    Layout.preferredHeight: Math.min(contentHeight, Math.max(520, flick.height - 120))
-                    clip: true
-                    spacing: Theme.spacingS
-                    model: dash.feedIds
-                    // Another order: the cards come in again, one by one
-                    property bool sorting: false
-                    Connections {
-                        target: dash
-                        function onFeedOrderChanged() {
-                            feed.sorting = true;
-                            sortSettle.restart();
-                        }
-                    }
-                    Timer {
-                        id: sortSettle
-                        interval: 600
-                        onTriggered: feed.sorting = false
-                    }
-                    boundsBehavior: Flickable.StopAtBounds
-                    // At the top or the bottom of the list the page takes the
-                    // wheel, so the pointer does not have to leave the section
-                    WheelHandler {
-                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                        onWheel: event => dash.wheelWithin(feed, [dash.page], event, feedPanel)
-                        onActiveChanged: if (!active) dash.wheelEnd()
-                    }
-                    Component.onCompleted: {
-                        Ui.softenScrollbar(feed);
-                        Ui.ownWheel(feed);
-                    }
-
-                    delegate: Rectangle {
-                        id: card
-                        required property var modelData
-                        required property int index
-                        readonly property var story: dash.storyById(modelData) || ({})
-                        // Grows and shrinks to what it holds (notes arriving,
-                        // opened, closed) instead of jumping
-                        property real rise: 0
-                        transform: Translate {
-                            y: card.rise
-                        }
-                        property bool settled: false
-                        clip: cardGrow.running
-                        Behavior on implicitHeight {
-                            enabled: card.settled && dash.motion
-                            NumberAnimation {
-                                id: cardGrow
-                                duration: 260
-                                easing.type: Easing.OutCubic
-                            }
-                        }
-                        Reveal {
-                            id: cardIn
-                            target: card
-                        }
-                        Timer {
-                            interval: 500
-                            running: true
-                            onTriggered: card.settled = true
-                        }
-                        Component.onCompleted: if (dash.inWave() || feed.sorting) dash.reveal(card, cardIn)
-                        Connections {
-                            target: dash
-                            function onWaveChanged() {
-                                dash.reveal(card, cardIn);
-                            }
-                        }
-                        // What matters most is read in full without a press
-                        // Read in full without a press when it matters, unless
-                        // "In short" above already tells it
-                        readonly property bool told: dash.inShort.indexOf(story.id) >= 0
-                        property bool expanded: !told && story.fav === true
-                        readonly property string state_: dash.storyState(story)
-                        readonly property string link: story.notesUrl || story.homepage || ""
-                        readonly property var notes: story.notes || []
-                        width: feed.width
-                        implicitHeight: cardCol.implicitHeight + Theme.spacingM * 2
-                        radius: Theme.cornerRadius / 2
-                        color: dash.selected === story.id ? Theme.withAlpha(Theme.primary, 0.08) : Theme.withAlpha(Theme.surfaceText, 0.03)
-                        border.width: dash.selected === story.id ? 1 : 0
-                        border.color: Theme.withAlpha(Theme.primary, 0.5)
-
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: dash.selected = card.story.id
-                        }
-                        HoverHandler {
-                            id: cardHover
-                        }
-
-                        RowLayout {
-                            id: cardCol
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.margins: Theme.spacingM
-                            spacing: Theme.spacingM
-
-                            Item {
-                                Layout.preferredWidth: 36
-                                Layout.preferredHeight: 36
-                                Layout.alignment: Qt.AlignTop
-                                Image {
-                                    id: storyIcon
-                                    // Themed like the icons everywhere else; a
-                                    // trademark is shown as it is
-                                    layer.enabled: Ui.tintAppIcons && dash.tintable(card.story)
-                                    layer.effect: TintedIconEffect {}
-                                    anchors.fill: parent
-                                    source: dash.iconFor(card.story)
-                                    sourceSize: Qt.size(72, 72)
-                                    smooth: true
-                                    visible: status === Image.Ready
-                                }
-                                Rectangle {
-                                    anchors.fill: parent
-                                    visible: !storyIcon.visible
-                                    radius: 9
-                                    color: Theme.withAlpha(Theme.primary, 0.16)
-                                    DIcon {
-                                        anchors.centerIn: parent
-                                        name: dash.symbolFor(card.story)
-                                        size: 20
-                                        color: Theme.primary
-                                    }
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 3
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Theme.spacingS
-                                    StyledText {
-                                        text: card.story.name
-                                        font.pixelSize: Theme.fontSizeMedium
-                                        font.weight: Font.DemiBold
-                                        color: Theme.surfaceText
-                                    }
-                                    // Where it goes; where from, in full, on hover
-                                    StyledText {
-                                        Layout.fillWidth: true
-                                        text: dash.displayVersion(card.story.to)
-                                        font.pixelSize: Theme.fontSizeSmall
-                                        color: Theme.surfaceVariantText
-                                        elide: Text.ElideRight
-                                        HoverHandler {
-                                            id: verHover
-                                        }
-                                        Tip {
-                                            visible: verHover.hovered
-                                            y: -height - 4
-                                            z: 5
-                                            text: (card.story.from ? card.story.from + " → " : "") + card.story.to
-                                        }
-                                    }
-                                    // Shown on hover; a favourite's star always
-                                    // Their room is kept while hidden, so a card
-                                    // does not change height under the pointer
-                                    DActionButton {
-                                        opacity: cardHover.hovered || card.story.fav === true ? 1 : 0
-                                        enabled: opacity > 0
-                                        buttonSize: 24
-                                        iconName: "star"
-                                        iconFilled: card.story.fav === true
-                                        iconSize: 16
-                                        iconColor: card.story.fav === true ? Theme.primary : Theme.surfaceVariantText
-                                        tooltipText: card.story.fav === true ? Tr.t("Remove from favorites") : Tr.t("Mark as favorite")
-                                        onClicked: dash.toggleFavorite(card.story.id)
-                                    }
-                                    DActionButton {
-                                        visible: card.link !== ""
-                                        opacity: cardHover.hovered ? 1 : 0
-                                        enabled: opacity > 0
-                                        buttonSize: 24
-                                        iconName: "open_in_new"
-                                        iconSize: 16
-                                        iconColor: Theme.surfaceVariantText
-                                        tooltipText: card.story.notesUrl ? (card.story.notesFrom === "commits" ? Tr.t("The commits") : Tr.t("Release notes")) : Tr.t("Website")
-                                        onClicked: Qt.openUrlExternally(card.link)
-                                    }
-                                    Rectangle {
-                                        // Done or failed: "in progress" on every row says nothing
-                                        // A failure always; "installed" only while the run
-                                        // goes, after it every row would say it
-                                        visible: card.state_ === "error" || (dash.live && card.state_ === "done")
-                                        Layout.preferredHeight: 20
-                                        Layout.preferredWidth: stateText.implicitWidth + 14
-                                        radius: 10
-                                        color: card.state_ === "done" ? Theme.withAlpha(Theme.success, 0.16) : (card.state_ === "error" ? Theme.withAlpha(Ui.failColor, 0.16) : (card.state_ === "active" ? Theme.withAlpha(Theme.primary, 0.16) : Theme.withAlpha(Theme.surfaceText, 0.06)))
-                                        StyledText {
-                                            id: stateText
-                                            anchors.centerIn: parent
-                                            text: card.state_ === "done" ? "✓ " + Tr.t("installed") : (card.state_ === "error" ? Tr.t("failed") : (card.state_ === "active" ? Tr.t("in progress") : Tr.t("waiting")))
-                                            font.pixelSize: Theme.fontSizeSmall - 2
-                                            color: card.state_ === "done" ? Theme.success : (card.state_ === "error" ? Ui.failColor : Theme.surfaceVariantText)
-                                        }
-                                    }
-                                }
-
-                                Chips {
-                                    Layout.fillWidth: true
-                                    st: card.story
-                                    noFavorite: true
-                                }
-
-                                StyledText {
-                                    Layout.fillWidth: true
-                                    visible: card.story.status === "error" && (card.story.error || "") !== ""
-                                    text: card.story.error || ""
-                                    font.pixelSize: Theme.fontSizeSmall - 1
-                                    color: Ui.failColor
-                                    wrapMode: Text.WordWrap
-                                }
-
-                                NotesList {
-                                    Layout.fillWidth: true
-                                    chainTo: [feed, dash.page]
-                                    // Folded: the lines worth reading, without the
-                                    // routine commits; open, all of them
-                                    lines: card.expanded ? card.notes : (card.told ? [] : dash.pickNotes(card.story, 3).lines)
-                                    maxHeight: 220
-                                    small: true
-                                    repo: dash.repoOf(card.story)
-                                    links: card.expanded ? (card.story.noteLinks || []) : (card.told ? [] : dash.pickNotes(card.story, 3).links)
-                                }
-                                BusyText {
-                                    readonly property string wait: dash.notesWaitText(card.story)
-                                    visible: card.notes.length === 0
-                                    text: wait !== "" ? wait : Tr.t("no notes")
-                                    pixelSize: Theme.fontSizeSmall - 1
-                                    color: dash.notesWait(card.story) === "fetching" ? Theme.primary : Theme.surfaceVariantText
-                                }
-
-                                RowLayout {
-                                    spacing: Theme.spacingM
-                                    LinkText {
-                                        readonly property var picked: dash.pickNotes(card.story, 3)
-                                        readonly property int shown: card.told ? 0 : picked.lines.length
-                                        visible: !card.expanded && card.notes.length > shown
-                                        // Said the way "In short" says it
-                                        text: card.told ? Tr.t("Show the notes (%1)").arg(card.notes.length) : dash.moreText(card.story, picked)
-                                        onActivated: card.expanded = true
-                                    }
-                                    LinkText {
-                                        visible: card.expanded && card.notes.length > (card.told ? 0 : dash.pickNotes(card.story, 3).lines.length)
-                                        text: Tr.t("Less")
-                                        onActivated: card.expanded = false
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
             // ── Reclaimable space (at rest) ──
             // The overview's card itself, from the window
             Loader {
@@ -3221,11 +2955,354 @@ Item {
         }
     }
 
+    // ── A tile's story, on hover ──
+    // The story card as "In short" told it, beside the tile, until the
+    // pointer moves on. It takes no input, so the tiles under it still do.
+    Connections {
+        target: flick
+        function onContentYChanged() {
+            dash.hoverId = "";
+        }
+    }
+    Item {
+        id: hoverCard
+        readonly property var st: dash.hoverId !== "" && dash.detailId === "" ? dash.storyById(dash.hoverId) : null
+        readonly property var r: dash.hoverRect || Qt.rect(0, 0, 0, 0)
+        z: 60
+        enabled: false
+        width: Math.min(400, dash.width - Theme.spacingL * 2)
+        height: hoverBody.implicitHeight
+        x: Math.max(Theme.spacingS, Math.min(dash.width - width - Theme.spacingS, r.x + r.width / 2 - width / 2))
+        readonly property bool below: r.y + r.height + 6 + height < dash.height - Theme.spacingS
+        y: below ? r.y + r.height + 6 : Math.max(Theme.spacingS, r.y - height - 6)
+        opacity: st !== null ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 140
+            }
+        }
+        // Kept while it fades out, so it does not go blank first
+        property var shown: null
+        onStChanged: if (st) shown = st
+        Rectangle {
+            id: hoverBody
+            width: parent.width
+            implicitHeight: hoverCol.implicitHeight
+            radius: Theme.cornerRadius / 2
+            color: Theme.surfaceContainerHigh
+            border.width: 1
+            border.color: Theme.withAlpha(Theme.outline, 0.3)
+            ColumnLayout {
+                id: hoverCol
+                width: parent.width
+                spacing: 0
+                StoryCard {
+                    Layout.fillWidth: true
+                    st: hoverCard.shown
+                    color: "transparent"
+                }
+                // While a run goes: how far it is. Always: that there is more
+                RowLayout {
+                    visible: hoverCard.shown !== null
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Theme.spacingM
+                    Layout.rightMargin: Theme.spacingM
+                    Layout.bottomMargin: Theme.spacingM
+                    spacing: Theme.spacingS
+                    StateBadge {
+                        visible: dash.live
+                        state_: hoverCard.shown ? dash.storyState(hoverCard.shown) : ""
+                    }
+                    StyledText {
+                        visible: dash.live
+                        text: hoverCard.shown ? Math.round(dash.storyFill(hoverCard.shown) * 100) + "%" : ""
+                        font.pixelSize: Theme.fontSizeSmall - 1
+                        color: Theme.surfaceVariantText
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignRight
+                        text: Tr.t("Click for all of it")
+                        font.pixelSize: Theme.fontSizeSmall - 2
+                        color: Theme.surfaceVariantText
+                    }
+                }
+            }
+        }
+    }
+
+    // ── A tile's story, in full ──
+    Item {
+        id: detail
+        anchors.fill: parent
+        z: 100
+        readonly property var st: dash.detailStory
+        // Kept while it fades out
+        property var shown: null
+        onStChanged: if (st) shown = st
+        readonly property bool showing: st !== null
+        visible: scrim.opacity > 0
+        onShowingChanged: if (showing) sheet.forceActiveFocus()
+        readonly property var s: shown || ({})
+        readonly property var notes: s.notes || []
+        readonly property string notesLink: s.notesUrl || ""
+        readonly property string site: s.homepage || ""
+        readonly property real size: shown ? dash.storyBytes(shown) : 0
+        readonly property var spans: shown && !dash.pending ? dash.storySpans(shown) : ({})
+
+        Rectangle {
+            id: scrim
+            anchors.fill: parent
+            color: Qt.rgba(0, 0, 0, 0.45)
+            opacity: detail.showing ? 1 : 0
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.shortDuration
+                }
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: dash.detailId = ""
+                onWheel: wheel => wheel.accepted = true
+            }
+        }
+
+        Rectangle {
+            id: sheet
+            anchors.centerIn: parent
+            width: Math.min(parent.width - Theme.spacingXL * 2, 640)
+            height: Math.min(parent.height - Theme.spacingXL * 2, sheetCol.implicitHeight + Theme.spacingL * 2)
+            radius: Theme.cornerRadius
+            color: Ui.chipSurface
+            scale: detail.showing ? 1 : 0.95
+            opacity: detail.showing ? 1 : 0
+            Behavior on scale {
+                NumberAnimation {
+                    duration: Theme.mediumDuration
+                    easing.type: Easing.OutCubic
+                }
+            }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: Theme.shortDuration
+                }
+            }
+            Keys.onEscapePressed: dash.detailId = ""
+            MouseArea {
+                anchors.fill: parent
+                onWheel: wheel => wheel.accepted = true
+            }
+
+            DFlickable {
+                id: sheetFlick
+                anchors.fill: parent
+                anchors.margins: Theme.spacingL
+                contentHeight: sheetCol.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                Component.onCompleted: Ui.softenScrollbar(sheetFlick)
+
+                ColumnLayout {
+                    id: sheetCol
+                    width: sheetFlick.width
+                    spacing: Theme.spacingM
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.spacingM
+                        Item {
+                            Layout.preferredWidth: 44
+                            Layout.preferredHeight: 44
+                            Layout.alignment: Qt.AlignTop
+                            Image {
+                                id: detailImage
+                                anchors.fill: parent
+                                source: dash.iconFor(detail.shown)
+                                sourceSize: Qt.size(88, 88)
+                                smooth: true
+                                visible: status === Image.Ready
+                                layer.enabled: Ui.tintAppIcons && dash.tintable(detail.shown)
+                                layer.effect: TintedIconEffect {}
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: !detailImage.visible
+                                radius: 10
+                                color: Theme.withAlpha(Theme.primary, 0.16)
+                                DIcon {
+                                    anchors.centerIn: parent
+                                    name: dash.symbolFor(detail.shown)
+                                    size: 24
+                                    color: Theme.primary
+                                }
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: detail.shown ? dash.headline(detail.shown) : ""
+                                font.pixelSize: Theme.fontSizeLarge
+                                font.weight: Font.DemiBold
+                                color: Theme.surfaceText
+                                wrapMode: Text.WordWrap
+                            }
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: (detail.s.from ? detail.s.from + " → " : "") + (detail.s.to || "")
+                                font.pixelSize: Theme.fontSizeSmall - 1
+                                font.family: Theme.monoFontFamily || "monospace"
+                                color: Theme.surfaceVariantText
+                                wrapMode: Text.WrapAnywhere
+                            }
+                        }
+                        DActionButton {
+                            Layout.alignment: Qt.AlignTop
+                            buttonSize: 28
+                            iconName: "star"
+                            iconFilled: detail.s.fav === true
+                            iconSize: 18
+                            iconColor: detail.s.fav === true ? Theme.primary : Theme.surfaceVariantText
+                            tooltipText: detail.s.fav === true ? Tr.t("Remove from favorites") : Tr.t("Mark as favorite")
+                            onClicked: dash.toggleFavorite(detail.s.id)
+                        }
+                        DActionButton {
+                            Layout.alignment: Qt.AlignTop
+                            buttonSize: 28
+                            iconName: "close"
+                            iconSize: 18
+                            iconColor: Theme.surfaceVariantText
+                            tooltipText: Tr.t("Close")
+                            onClicked: dash.detailId = ""
+                        }
+                    }
+
+                    Chips {
+                        Layout.fillWidth: true
+                        st: detail.shown
+                    }
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        visible: text !== ""
+                        text: detail.shown ? dash.story(detail.shown) : ""
+                        font.pixelSize: Theme.fontSizeMedium
+                        color: Theme.surfaceText
+                        wrapMode: Text.WordWrap
+                    }
+                    StyledText {
+                        Layout.fillWidth: true
+                        visible: detail.s.status === "error" && (detail.s.error || "") !== ""
+                        text: detail.s.error || ""
+                        font.pixelSize: Theme.fontSizeSmall
+                        color: Ui.failColor
+                        wrapMode: Text.WordWrap
+                    }
+
+                    // While a run goes: where it is
+                    RowLayout {
+                        visible: dash.live && detail.shown !== null
+                        Layout.fillWidth: true
+                        spacing: Theme.spacingS
+                        StateBadge {
+                            state_: detail.shown ? dash.storyState(detail.shown) : ""
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 6
+                            radius: 3
+                            color: Theme.withAlpha(Theme.surfaceText, 0.08)
+                            Rectangle {
+                                width: parent.width * (detail.shown ? dash.storyFill(detail.shown) : 0)
+                                height: parent.height
+                                radius: 3
+                                color: Theme.primary
+                            }
+                        }
+                    }
+
+                    // The facts in a few rows
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        FactRow {
+                            visible: detail.size > 0
+                            label: Tr.t("Size")
+                            value: dash.bytes(detail.size)
+                        }
+                        FactRow {
+                            visible: (detail.s.packages || []).length > 1
+                            label: Tr.t("Packages")
+                            value: (detail.s.packages || []).join(", ")
+                        }
+                        FactRow {
+                            visible: !!detail.spans.dl
+                            label: Tr.t("download")
+                            value: detail.spans.dl ? dash.fmtTime(detail.spans.dl[0]) + " – " + (detail.spans.dl[1] !== null && detail.spans.dl[1] !== undefined ? dash.fmtTime(detail.spans.dl[1]) : "…") : ""
+                        }
+                        FactRow {
+                            visible: !!detail.spans.inst
+                            label: Tr.t("install")
+                            value: detail.spans.inst ? dash.fmtTime(detail.spans.inst[0]) + " – " + (detail.spans.inst[1] !== null && detail.spans.inst[1] !== undefined ? dash.fmtTime(detail.spans.inst[1]) : "…") : ""
+                        }
+                    }
+
+                    StyledText {
+                        visible: detail.notes.length > 0 || dash.notesWaitText(detail.shown) !== ""
+                        text: (detail.s.notesFrom === "commits" ? Tr.t("The commits") : Tr.t("Release notes")).toUpperCase()
+                        font.pixelSize: Theme.fontSizeSmall - 2
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 1.4
+                        color: Theme.surfaceVariantText
+                    }
+                    BusyText {
+                        visible: detail.notes.length === 0 && text !== ""
+                        text: dash.notesWaitText(detail.shown)
+                        pixelSize: Theme.fontSizeSmall - 1
+                        color: dash.notesWait(detail.shown) === "fetching" ? Theme.primary : Theme.surfaceVariantText
+                    }
+                    NotesList {
+                        Layout.fillWidth: true
+                        chainTo: [sheetFlick]
+                        lines: detail.notes
+                        links: detail.s.noteLinks || []
+                        repo: dash.repoOf(detail.shown)
+                        maxHeight: 100000
+                    }
+
+                    RowLayout {
+                        spacing: Theme.spacingL
+                        LinkText {
+                            visible: detail.notesLink !== ""
+                            text: (detail.s.notesFrom === "commits" ? Tr.t("The commits") : Tr.t("Release notes")) + " ↗"
+                            onActivated: Qt.openUrlExternally(detail.notesLink)
+                        }
+                        LinkText {
+                            visible: detail.site !== "" && detail.site !== detail.notesLink
+                            text: Tr.t("Website") + " ↗"
+                            onActivated: Qt.openUrlExternally(detail.site)
+                        }
+                        LinkText {
+                            visible: typeof dash.showInstalled === "function" && (detail.s.id || "").indexOf("system/") === 0 && !dash.pending
+                            text: Tr.t("In Installed") + " →"
+                            onActivated: {
+                                const name = detail.s.name;
+                                dash.detailId = "";
+                                dash.showInstalled(name);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     function select(id) {
         selected = id;
-        const i = stories.findIndex(s => s.id === id);
-        if (i >= 0)
-            feed.positionViewAtIndex(i, ListView.Beginning);
+        hoverId = "";
+        detailId = id;
     }
 
     function phaseName(p) {
@@ -3505,6 +3582,216 @@ Item {
         }
         TapHandler {
             onTapped: if (sc.st) dash.select(sc.st.id)
+        }
+    }
+
+    // One update, small: its icon, its name, where it goes, and what it is
+    // about as symbols. While a run goes it fills as its packages are
+    // downloaded and installed, so the grid is the progress.
+    component UpdateTile: Rectangle {
+        id: tile
+        property var st: null
+        readonly property string state_: st ? dash.storyState(st) : ""
+        readonly property real fill: st ? dash.storyFill(st) : 0
+        readonly property var marks: dash.marks(st)
+        readonly property bool failed: state_ === "error"
+        readonly property bool showFill: dash.live || dash.settling
+        implicitHeight: 58
+        radius: Theme.cornerRadius / 2
+        color: tileHover.hovered ? Theme.withAlpha(Theme.surfaceText, 0.07) : Theme.withAlpha(Theme.surfaceText, 0.035)
+        border.width: st && dash.detailId === st.id ? 1 : 0
+        border.color: Theme.withAlpha(Theme.primary, 0.6)
+        visible: st !== null
+        clip: true
+        property real rise: 0
+        transform: Translate {
+            y: tile.rise
+        }
+        Reveal {
+            id: tileIn
+            target: tile
+        }
+        Component.onCompleted: if (dash.inWave()) dash.reveal(tile, tileIn)
+        Connections {
+            target: dash
+            function onWaveChanged() {
+                dash.reveal(tile, tileIn);
+            }
+        }
+        Behavior on color {
+            ColorAnimation {
+                duration: 120
+            }
+        }
+
+        // The fill: the share done, in the accent; a failure in its colour
+        Rectangle {
+            id: tileFill
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            radius: tile.radius
+            visible: tile.showFill || tile.failed
+            width: tile.failed ? tile.width : tile.width * tile.fill
+            color: tile.failed ? Theme.withAlpha(Ui.failColor, 0.16) : (tile.state_ === "done" ? Theme.withAlpha(Theme.primary, 0.14) : Theme.withAlpha(Theme.primary, 0.22))
+            Behavior on width {
+                enabled: dash.motion
+                NumberAnimation {
+                    duration: 400
+                    easing.type: Easing.OutCubic
+                }
+            }
+            Behavior on color {
+                ColorAnimation {
+                    duration: 300
+                }
+            }
+        }
+        // The leading edge of the work in progress
+        Rectangle {
+            visible: tile.showFill && tile.state_ === "active" && tile.fill > 0 && tile.fill < 1
+            x: tileFill.width - 1
+            width: 2
+            height: tile.height
+            color: Theme.primary
+            opacity: 0.7
+        }
+
+        Item {
+            id: tileIcon
+            anchors.left: parent.left
+            anchors.leftMargin: Theme.spacingS + 2
+            anchors.verticalCenter: parent.verticalCenter
+            width: 30
+            height: 30
+            Image {
+                id: tileImage
+                anchors.fill: parent
+                source: dash.iconFor(tile.st)
+                sourceSize: Qt.size(60, 60)
+                smooth: true
+                visible: status === Image.Ready
+                layer.enabled: Ui.tintAppIcons && dash.tintable(tile.st)
+                layer.effect: TintedIconEffect {}
+            }
+            Rectangle {
+                anchors.fill: parent
+                visible: !tileImage.visible
+                radius: 8
+                color: Theme.withAlpha(Theme.primary, 0.16)
+                DIcon {
+                    anchors.centerIn: parent
+                    name: dash.symbolFor(tile.st)
+                    size: 18
+                    color: Theme.primary
+                }
+            }
+        }
+
+        ColumnLayout {
+            anchors.left: tileIcon.right
+            anchors.leftMargin: Theme.spacingS
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.spacingS
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 1
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                StyledText {
+                    Layout.fillWidth: true
+                    text: tile.st ? tile.st.name : ""
+                    font.pixelSize: Theme.fontSizeSmall
+                    font.weight: Font.DemiBold
+                    color: tile.failed ? Ui.failColor : Theme.surfaceText
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                }
+                // Installed, failed: said by a symbol where the run is told
+                DIcon {
+                    visible: tile.failed || (tile.showFill && tile.state_ === "done")
+                    name: tile.failed ? "error" : "check_circle"
+                    filled: true
+                    size: 14
+                    color: tile.failed ? Ui.failColor : Theme.success
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 3
+                StyledText {
+                    Layout.fillWidth: true
+                    // Before a run also what it downloads: the tiles are where
+                    // the sizes are now
+                    text: !tile.st ? "" : dash.displayVersion(tile.st.to) + (dash.pending && dash.storyBytes(tile.st) > 0 ? " · " + dash.bytes(dash.storyBytes(tile.st)) : "")
+                    font.pixelSize: Theme.fontSizeSmall - 2
+                    color: Theme.surfaceVariantText
+                    elide: Text.ElideRight
+                    maximumLineCount: 1
+                }
+                // Its notes still on their way
+                Rectangle {
+                    id: notesDot
+                    readonly property string wait: dash.notesWait(tile.st)
+                    visible: wait !== ""
+                    Layout.preferredWidth: 6
+                    Layout.preferredHeight: 6
+                    radius: 3
+                    color: wait === "fetching" ? Theme.primary : Theme.surfaceVariantText
+                    SequentialAnimation on opacity {
+                        running: notesDot.visible && notesDot.wait === "fetching" && dash.motion
+                        loops: Animation.Infinite
+                        NumberAnimation {
+                            to: 0.25
+                            duration: 500
+                        }
+                        NumberAnimation {
+                            to: 1
+                            duration: 500
+                        }
+                    }
+                }
+                Repeater {
+                    model: tile.marks.slice(0, 4)
+                    delegate: DIcon {
+                        required property var modelData
+                        name: modelData.icon
+                        filled: true
+                        size: 14
+                        color: modelData.color
+                    }
+                }
+            }
+        }
+
+        HoverHandler {
+            id: tileHover
+            cursorShape: Qt.PointingHandCursor
+            onHoveredChanged: {
+                if (hovered) {
+                    hoverWait.restart();
+                } else {
+                    hoverWait.stop();
+                    if (tile.st && dash.hoverId === tile.st.id)
+                        dash.hoverId = "";
+                }
+            }
+        }
+        // A moment's rest on a tile shows its story, a pass over the grid
+        // does not
+        Timer {
+            id: hoverWait
+            interval: 380
+            onTriggered: {
+                if (!tile.st || dash.detailId !== "")
+                    return;
+                const p = tile.mapToItem(dash, 0, 0);
+                dash.hoverRect = Qt.rect(p.x, p.y, tile.width, tile.height);
+                dash.hoverId = tile.st.id;
+            }
+        }
+        TapHandler {
+            onTapped: if (tile.st) dash.select(tile.st.id)
         }
     }
 

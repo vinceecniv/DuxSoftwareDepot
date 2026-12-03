@@ -685,7 +685,6 @@
     "Update run · live": "Обновление · в реальном времени",
     "View the last run": "Открыть последнее обновление",
     "Website ↗": "Сайт ↗",
-    "What is new": "Что нового",
     "apps still on the old version": "приложений на старой версии",
     "authorise": "авторизация",
     "bug fix": "исправление ошибок",
@@ -710,7 +709,6 @@
     "new": "новизна",
     "new %1": "новизна %1",
     "no CVE number": "без номера CVE",
-    "no notes": "нет заметок",
     "not installed": "не установлено",
     "open": "открыто",
     "opened %1× via the launcher": "открыто %1× из лаунчера",
@@ -768,7 +766,6 @@
     "A new major version: from %1 to %2.": "Новая основная версия: с %1 на %2.",
     "A routine build: it came along in recent runs too.": "Рутинная сборка: она приходила и в недавних запусках.",
     "From %1 to %2.": "С %1 на %2.",
-    "In short": "Коротко",
     "It fixes %1 known vulnerabilities, rated %2.": "Закрывает известные уязвимости (%1), уровень %2.",
     "It fixes a known vulnerability, rated %1.": "Закрывает одну известную уязвимость, уровень %1.",
     "It is part of your desktop.": "Это часть вашего рабочего стола.",
@@ -784,6 +781,5 @@
     "You opened it %1× via the launcher.": "Вы открывали это %1× из лаунчера.",
     "New build of %1, your desktop: %2 commits": "Новая сборка %1, ваш рабочий стол: коммитов: %2",
     "New kernel: %1": "Новое ядро: %1",
-    "No sizes known yet": "Размеры пока неизвестны",
     "One commit since the previous build.": "Один коммит с предыдущей сборки."
 }

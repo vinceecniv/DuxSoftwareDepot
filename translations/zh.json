@@ -685,7 +685,6 @@
     "Update run · live": "更新 · 实时",
     "View the last run": "查看上一轮",
     "Website ↗": "网站 ↗",
-    "What is new": "新内容",
     "apps still on the old version": "仍为旧版本的应用",
     "authorise": "授权",
     "bug fix": "错误修复",
@@ -710,7 +709,6 @@
     "new": "新",
     "new %1": "新 %1",
     "no CVE number": "无 CVE 编号",
-    "no notes": "无说明",
     "not installed": "未安装",
     "open": "未修复",
     "opened %1× via the launcher": "从启动器打开 %1 次",
@@ -768,7 +766,6 @@
     "A new major version: from %1 to %2.": "新的主要版本：从 %1 到 %2。",
     "A routine build: it came along in recent runs too.": "例行构建：最近几轮中也有它。",
     "From %1 to %2.": "从 %1 到 %2。",
-    "In short": "简而言之",
     "It fixes %1 known vulnerabilities, rated %2.": "修复 %1 个已知漏洞，等级 %2。",
     "It fixes a known vulnerability, rated %1.": "修复 1 个已知漏洞，等级 %1。",
     "It is part of your desktop.": "它是你的桌面的一部分。",
@@ -784,6 +781,5 @@
     "You opened it %1× via the launcher.": "你通过启动器打开过它 %1×。",
     "New build of %1, your desktop: %2 commits": "%1 的新构建，你的桌面：%2 个提交",
     "New kernel: %1": "新内核：%1",
-    "No sizes known yet": "尚不知道大小",
     "One commit since the previous build.": "自上次构建以来有 1 个提交。"
 }

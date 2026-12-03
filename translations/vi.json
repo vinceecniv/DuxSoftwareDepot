@@ -685,7 +685,6 @@
     "Update run · live": "Lượt cập nhật · trực tiếp",
     "View the last run": "Xem lượt gần nhất",
     "Website ↗": "Trang web ↗",
-    "What is new": "Có gì mới",
     "apps still on the old version": "ứng dụng còn bản cũ",
     "authorise": "xác thực",
     "bug fix": "sửa lỗi",
@@ -710,7 +709,6 @@
     "new": "mới",
     "new %1": "mới %1",
     "no CVE number": "không có số CVE",
-    "no notes": "không có ghi chú",
     "not installed": "chưa cài",
     "open": "chưa vá",
     "opened %1× via the launcher": "đã mở %1× từ trình khởi chạy",
@@ -768,7 +766,6 @@
     "A new major version: from %1 to %2.": "Một phiên bản lớn mới: từ %1 lên %2.",
     "A routine build: it came along in recent runs too.": "Một bản dựng thường lệ: nó cũng có trong các lượt gần đây.",
     "From %1 to %2.": "Từ %1 lên %2.",
-    "In short": "Tóm lại",
     "It fixes %1 known vulnerabilities, rated %2.": "Vá %1 lỗ hổng đã biết, mức %2.",
     "It fixes a known vulnerability, rated %1.": "Vá một lỗ hổng đã biết, mức %1.",
     "It is part of your desktop.": "Nó là một phần của màn hình của bạn.",
@@ -784,6 +781,5 @@
     "You opened it %1× via the launcher.": "Bạn đã mở nó %1× từ trình khởi chạy.",
     "New build of %1, your desktop: %2 commits": "Bản dựng mới của %1, màn hình của bạn: %2 commit",
     "New kernel: %1": "Nhân mới: %1",
-    "No sizes known yet": "Chưa biết kích thước",
     "One commit since the previous build.": "Một commit kể từ bản dựng trước."
 }

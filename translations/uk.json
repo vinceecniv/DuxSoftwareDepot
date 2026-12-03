@@ -685,7 +685,6 @@
     "Update run · live": "Оновлення · наживо",
     "View the last run": "Переглянути останнє оновлення",
     "Website ↗": "Сайт ↗",
-    "What is new": "Що нового",
     "apps still on the old version": "застосунків на старій версії",
     "authorise": "авторизація",
     "bug fix": "виправлення помилок",
@@ -710,7 +709,6 @@
     "new": "новизна",
     "new %1": "новизна %1",
     "no CVE number": "без номера CVE",
-    "no notes": "немає нотаток",
     "not installed": "не встановлено",
     "open": "відкрито",
     "opened %1× via the launcher": "відкрито %1× з лаунчера",
@@ -768,7 +766,6 @@
     "A new major version: from %1 to %2.": "Нова основна версія: з %1 на %2.",
     "A routine build: it came along in recent runs too.": "Рутинна збірка: вона надходила й у нещодавніх запусках.",
     "From %1 to %2.": "З %1 на %2.",
-    "In short": "Коротко",
     "It fixes %1 known vulnerabilities, rated %2.": "Закриває відомі вразливості (%1), рівень %2.",
     "It fixes a known vulnerability, rated %1.": "Закриває одну відому вразливість, рівень %1.",
     "It is part of your desktop.": "Це частина вашого робочого столу.",
@@ -784,6 +781,5 @@
     "You opened it %1× via the launcher.": "Ви відкривали це %1× з лаунчера.",
     "New build of %1, your desktop: %2 commits": "Нова збірка %1, ваш робочий стіл: комітів: %2",
     "New kernel: %1": "Нове ядро: %1",
-    "No sizes known yet": "Розміри поки невідомі",
     "One commit since the previous build.": "Один коміт від попередньої збірки."
 }

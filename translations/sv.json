@@ -685,7 +685,6 @@
     "Update run · live": "Uppdateringskörning · live",
     "View the last run": "Visa senaste körningen",
     "Website ↗": "Webbplats ↗",
-    "What is new": "Nyheter",
     "apps still on the old version": "appar kvar på gamla versionen",
     "authorise": "auktorisering",
     "bug fix": "felrättning",
@@ -710,7 +709,6 @@
     "new": "nytt",
     "new %1": "nytt %1",
     "no CVE number": "inget CVE-nummer",
-    "no notes": "inga anteckningar",
     "not installed": "inte installerat",
     "open": "öppen",
     "opened %1× via the launcher": "öppnad %1× via startprogrammet",
@@ -768,7 +766,6 @@
     "A new major version: from %1 to %2.": "En ny huvudversion: från %1 till %2.",
     "A routine build: it came along in recent runs too.": "Ett rutinbygge: det kom med i de senaste körningarna också.",
     "From %1 to %2.": "Från %1 till %2.",
-    "In short": "Kort sagt",
     "It fixes %1 known vulnerabilities, rated %2.": "Täpper till %1 kända sårbarheter, grad %2.",
     "It fixes a known vulnerability, rated %1.": "Täpper till en känd sårbarhet, grad %1.",
     "It is part of your desktop.": "Det är en del av ditt skrivbord.",
@@ -784,6 +781,5 @@
     "You opened it %1× via the launcher.": "Du har öppnat det %1× via startprogrammet.",
     "New build of %1, your desktop: %2 commits": "Nytt bygge av %1, ditt skrivbord: %2 incheckningar",
     "New kernel: %1": "Ny kärna: %1",
-    "No sizes known yet": "Inga storlekar kända än",
     "One commit since the previous build.": "En incheckning sedan förra bygget."
 }

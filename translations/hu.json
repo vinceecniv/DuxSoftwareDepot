@@ -685,7 +685,6 @@
     "Update run · live": "Frissítési futás · élő",
     "View the last run": "Legutóbbi futás megtekintése",
     "Website ↗": "Weboldal ↗",
-    "What is new": "Újdonságok",
     "apps still on the old version": "alkalmazás még régi verzión",
     "authorise": "hitelesítés",
     "bug fix": "hibajavítás",
@@ -710,7 +709,6 @@
     "new": "új",
     "new %1": "új %1",
     "no CVE number": "nincs CVE-szám",
-    "no notes": "nincsenek jegyzetek",
     "not installed": "nincs telepítve",
     "open": "nyitott",
     "opened %1× via the launcher": "%1× megnyitva az indítóból",
@@ -768,7 +766,6 @@
     "A new major version: from %1 to %2.": "Új főverzió: %1 helyett %2.",
     "A routine build: it came along in recent runs too.": "Rutin build: a legutóbbi futásokban is szerepelt.",
     "From %1 to %2.": "%1 → %2.",
-    "In short": "Röviden",
     "It fixes %1 known vulnerabilities, rated %2.": "%1 ismert sebezhetőséget javít, súlyosság: %2.",
     "It fixes a known vulnerability, rated %1.": "Egy ismert sebezhetőséget javít, súlyosság: %1.",
     "It is part of your desktop.": "Az asztalod része.",
@@ -784,6 +781,5 @@
     "You opened it %1× via the launcher.": "%1× nyitottad meg az indítóból.",
     "New build of %1, your desktop: %2 commits": "Új build: %1, az asztalod: %2 commit",
     "New kernel: %1": "Új kernel: %1",
-    "No sizes known yet": "Még nincsenek ismert méretek",
     "One commit since the previous build.": "Egy commit az előző build óta."
 }

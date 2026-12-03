@@ -685,7 +685,6 @@
     "Update run · live": "업데이트 회차 · 실시간",
     "View the last run": "마지막 회차 보기",
     "Website ↗": "웹사이트 ↗",
-    "What is new": "새로운 점",
     "apps still on the old version": "이전 버전인 앱",
     "authorise": "인증",
     "bug fix": "버그 수정",
@@ -710,7 +709,6 @@
     "new": "새로움",
     "new %1": "새로움 %1",
     "no CVE number": "CVE 번호 없음",
-    "no notes": "노트 없음",
     "not installed": "설치되지 않음",
     "open": "미해결",
     "opened %1× via the launcher": "런처에서 %1회 실행",
@@ -768,7 +766,6 @@
     "A new major version: from %1 to %2.": "새 메이저 버전: %1에서 %2(으)로.",
     "A routine build: it came along in recent runs too.": "일상 빌드: 최근 회차에도 포함되었습니다.",
     "From %1 to %2.": "%1에서 %2(으)로.",
-    "In short": "요약",
     "It fixes %1 known vulnerabilities, rated %2.": "알려진 취약점 %1개 수정, 심각도 %2.",
     "It fixes a known vulnerability, rated %1.": "알려진 취약점 1개 수정, 심각도 %1.",
     "It is part of your desktop.": "데스크톱의 일부입니다.",
@@ -784,6 +781,5 @@
     "You opened it %1× via the launcher.": "런처에서 %1× 열었습니다.",
     "New build of %1, your desktop: %2 commits": "%1 새 빌드, 데스크톱: 커밋 %2개",
     "New kernel: %1": "새 커널: %1",
-    "No sizes known yet": "아직 크기 정보 없음",
     "One commit since the previous build.": "이전 빌드 이후 커밋 1개."
 }

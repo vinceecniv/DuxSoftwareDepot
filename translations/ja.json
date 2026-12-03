@@ -685,7 +685,6 @@
     "Update run · live": "更新 · ライブ",
     "View the last run": "前回の更新を見る",
     "Website ↗": "ウェブサイト ↗",
-    "What is new": "新着情報",
     "apps still on the old version": "古いバージョンのままのアプリ",
     "authorise": "認証",
     "bug fix": "バグ修正",
@@ -710,7 +709,6 @@
     "new": "新しさ",
     "new %1": "新しさ %1",
     "no CVE number": "CVE 番号なし",
-    "no notes": "ノートなし",
     "not installed": "未インストール",
     "open": "未修正",
     "opened %1× via the launcher": "ランチャーから %1 回起動",
@@ -768,7 +766,6 @@
     "A new major version: from %1 to %2.": "新しいメジャーバージョン: %1 から %2 へ。",
     "A routine build: it came along in recent runs too.": "定期ビルド: 最近の回にも含まれていました。",
     "From %1 to %2.": "%1 から %2 へ。",
-    "In short": "要約",
     "It fixes %1 known vulnerabilities, rated %2.": "既知の脆弱性 %1 件を修正、重大度 %2。",
     "It fixes a known vulnerability, rated %1.": "既知の脆弱性 1 件を修正、重大度 %1。",
     "It is part of your desktop.": "デスクトップの一部です。",
@@ -784,6 +781,5 @@
     "You opened it %1× via the launcher.": "ランチャーから %1× 起動しました。",
     "New build of %1, your desktop: %2 commits": "%1 の新しいビルド（デスクトップ）: %2 件のコミット",
     "New kernel: %1": "新しいカーネル: %1",
-    "No sizes known yet": "サイズはまだ不明",
     "One commit since the previous build.": "前回のビルドから 1 件のコミット。"
 }

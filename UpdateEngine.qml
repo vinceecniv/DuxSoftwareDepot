@@ -1656,6 +1656,12 @@ Item {
             if (!key)
                 break;
             currentItem = event.name;
+            // The old version's removal, after the new one is in, comes
+            // under the same name: the package is done, and setting it
+            // back to "installing" from 0.7 made every finished row step
+            // back and fill up again at the end of the transaction
+            if (event.phase === "remove" && state && state.status === "done")
+                break;
             _mark(key, event.phase === "install" || event.phase === "remove" ? "i0" : "d0", true);
             if (event.phase === "install" || event.phase === "remove") {
                 if (_dnfStage !== 2) {
@@ -1685,6 +1691,9 @@ Item {
                     _dnfStageX = Math.min(100, Math.round(100 * _helperTransferred / _helperPlanBytes));
             }
             if (!key)
+                break;
+            // As op-start: a finished package stays finished
+            if (state && state.status === "done")
                 break;
             if (event.phase === "install" || event.phase === "remove") {
                 _setItem(key, {
@@ -2295,7 +2304,11 @@ Item {
             _daemonPassDone(0, 0);
             return;
         }
-        verifyProcess.command = Backend.instrument("verify", Backend.installedVersionsCommand(names));
+        // Its own stream per pass: the shell's check comes after the system
+        // pass's and, under one name, its recording overwrote that one —
+        // a replay then judged every system package by the shell's versions
+        // and failed them all
+        verifyProcess.command = Backend.instrument(_daemonKind === "shell" ? "verify-shell" : "verify", Backend.installedVersionsCommand(names));
         verifyProcess.running = true;
     }
 

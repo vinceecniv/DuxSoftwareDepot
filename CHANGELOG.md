@@ -122,7 +122,24 @@ in-app when the plugin offers its own update.
   on a tile shows its story card; pressing it opens all of it: the whole
   sentence, size, packages, when it downloaded and installed, every note,
   and the links. *To download* and *What is new* are gone: the grid holds
-  both.
+  both, and so is the timeline per story. Security and *After this run*
+  sit side by side wherever the left column has nothing of its own, one
+  above the other in a narrow window. The kernel card stays after the
+  run, and the firmware card shows the run's own firmware while it goes
+  and after it.
+  A tile's fill follows the work like a damped spring, frame by frame, so
+  it grows smoothly between progress reports and through big steps, and
+  its edge fades in by the sub-pixel instead of jumping a pixel. The
+  counter beside the ring counts what the tiles show (downloaded while
+  downloading, installed while installing) instead of staying at 0 until
+  the pass is verified; vulnerabilities closed count the ones named in
+  notes too; figures count up to a new value. The page no longer comes
+  in anew at every state of one run, and the tiles keep their order
+  across its readings. A short phase (the transaction check, now named)
+  keeps its place in the phase bar. A package rpm has finished stays
+  finished while its old version is removed, and while the pass is
+  verified. A recording keeps the shell pass's verification apart from
+  the system pass's, which it used to overwrite.
   The projects' own notes (release notes, the commits between two git
   builds) are fetched for what is ready to install too, and shown in full
   for what matters most. A kernel update and new firmware each get a card

@@ -55,17 +55,21 @@ Item {
             return false;
         return engine.phase !== "idle" || pendingCount === 0;
     }
-    // After a run and at rest the left column holds one short card (the
-    // system, the timeline) beside security and "After this run": the
-    // latter moves left when that side is the shorter one, which always
-    // brings the two columns closer. Not before or during a run, whose
-    // layouts are made for their own cards.
-    readonly property real leftCardH: systemPanel.visible ? systemPanel.implicitHeight : (timelinePanel.visible ? timelinePanel.implicitHeight : -1)
+    // At rest the left column holds one short card (the system) beside
+    // security and "After this run": the latter moves left when that side
+    // is the shorter one, which always brings the two columns closer.
+    readonly property real leftCardH: systemPanel.visible ? systemPanel.implicitHeight : -1
     // Security as it is at five rows, its header included: what it is
     // weighed at, before it grows into the room beside it
     readonly property real secBaseH: secFlick.baseH + 56
+    // Outside rest the left column has no card of its own (the tiles above
+    // say what is downloaded, fill as it is, and say how it went): security
+    // and "After this run" go side by side instead of one under the other
+    readonly property bool pairPending: !resting && grid.wide && secPanel.advised.length > 0
     readonly property bool afterLeft: {
-        if (pending || live || !grid.wide || !secPanel.visible)
+        if (pairPending)
+            return true;
+        if (pending || live || settling || !grid.wide || !secPanel.visible)
             return false;
         return leftCardH >= 0 && leftCardH < secBaseH;
     }
@@ -280,10 +284,20 @@ Item {
     // notes arriving later then fill the tiles on screen instead of
     // building them anew
     property var feedIds: []
+    // The order is kept while the projects stay the same: the next reading
+    // of the same run (the preview, the run's own edition) ranks a little
+    // differently, and a new order builds every tile anew. A new set of
+    // projects, or another order picked, does take the new one.
+    property string _idsOrder: feedOrder
     function _syncIds() {
         const f = feedStories.map(st => st.id);
-        if (f.join("\n") !== feedIds.join("\n"))
-            feedIds = f;
+        if (f.join("\n") === feedIds.join("\n"))
+            return;
+        const sameSet = f.length === feedIds.length && f.slice().sort().join("\n") === feedIds.slice().sort().join("\n");
+        if (sameSet && _idsOrder === feedOrder)
+            return;
+        _idsOrder = feedOrder;
+        feedIds = f;
     }
     onFeedStoriesChanged: _syncIds()
 
@@ -378,10 +392,34 @@ Item {
     readonly property string storyKey: stories.map(st => st.id + "@" + st.to).join(",")
     onPhaseKeyChanged: waveTimer.restart()
     onStoryKeyChanged: waveTimer.restart()
+    // One run goes through several readings of the same projects (the
+    // pending list, the run's preview, the run's own edition) and several
+    // states (ready, live, finished): the page came in anew at each, three
+    // times in the first seconds and twice again at the end. It comes in
+    // again only when it shows mostly other projects than the last time.
+    property var _wavedIds: []
+    function _newContent() {
+        const now = stories.map(st => st.id);
+        const was = _wavedIds;
+        if (now.length === 0)
+            return false;
+        if (was.length === 0)
+            return true;
+        const seen = {};
+        for (const id of was)
+            seen[id] = true;
+        const shared = now.filter(id => seen[id]).length;
+        return shared < Math.max(now.length, was.length) / 2;
+    }
     Timer {
         id: waveTimer
         interval: 40
-        onTriggered: dash.startWave()
+        onTriggered: {
+            if (!dash._newContent())
+                return;
+            dash._wavedIds = dash.stories.map(st => st.id);
+            dash.startWave();
+        }
     }
     function startWave() {
         waveAt = Date.now();
@@ -417,6 +455,7 @@ Item {
     }
     Component.onCompleted: {
         _syncIds();
+        _wavedIds = stories.map(st => st.id);
         startWave();
     }
 
@@ -472,7 +511,7 @@ Item {
             if (!s)
                 continue;
             n++;
-            sum += s.status === "done" || s.status === "error" ? 1 : Math.max(0, Math.min(1, s.fraction || 0));
+            sum += s.status === "done" || s.status === "confirming" || s.status === "error" ? 1 : Math.max(0, Math.min(1, s.fraction || 0));
         }
         return n ? sum / n : 0;
     }
@@ -590,16 +629,6 @@ Item {
     }
     readonly property bool hasTimeline: engine !== null && engine.runTimeline !== undefined
     readonly property real elapsed: live ? clock : (settling ? (engine.runElapsed || 0) : (edition ? (edition.duration || 0) : 0))
-    readonly property real span: Math.max(10, live ? elapsed * 1.15 + 5 : (settling ? elapsed : (edition ? (edition.duration || 0) : 10)))
-    // The time axis' gridlines: a round step, so they slide along as the
-    // axis grows instead of being relabelled every frame
-    readonly property int tickStep: {
-        for (const st of [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600])
-            if (span / st <= 5)
-                return st;
-        return 7200;
-    }
-    readonly property int tickCount: Math.floor(span / tickStep) + 1
 
     // The run's clock, read every frame while it runs: the engine reports
     // twice a second, and everything drawn against time follows this one
@@ -622,13 +651,10 @@ Item {
     readonly property real rateStep: live || settling ? (engine.runRateStep || 0.5) : (edition ? (edition.rateStep || 0.5) : 0.5)
     readonly property var phaseLog: live || settling ? (engine.runPhaseLog || []) : (edition ? (edition.phases || []) : [])
     readonly property var afterChecks: (!live && edition && edition.after) ? (edition.after.checks || []) : []
-    // The kernel's story when it has its own card, which then holds its
-    // notes: at rest only while it still waits for a restart
+    // The kernel's story, which has its own card holding its notes: at
+    // rest too, where it says what the last run did to the kernel
     readonly property var kernelStory: {
-        const st = stories.find(x => (x.facts || {}).role === "kernel") || null;
-        if (!st || (resting && !afterChecks.some(c => c.kind === "reboot" && c.needed === true)))
-            return null;
-        return st;
+        return stories.find(x => (x.facts || {}).role === "kernel") || null;
     }
     property var dismissed: ({})
     property string selected: stories.length > 0 ? stories[0].id : ""
@@ -688,7 +714,9 @@ Item {
             if (!s)
                 continue;
             n++;
-            if (s.status === "done")
+            // "confirming": installed, asked of the package database at the
+            // end of the pass; the answer can still make it an error
+            if (s.status === "done" || s.status === "confirming")
                 done++;
             else if (s.status === "error")
                 err++;
@@ -1316,7 +1344,7 @@ Item {
         if (checkShown)
             return Tr.t("Checking for updates…");
         if (live)
-            return engine.phaseLabel.replace(/…$/, "") + " · " + Tr.t("%1 of %2").arg(installedPackages).arg(totalPackages);
+            return engine.phaseLabel.replace(/…$/, "") + " · " + Tr.t("%1 of %2").arg(Math.round(countShown)).arg(totalPackages);
         if (pending) {
             // "Nothing urgent" over advisories that have not arrived is a
             // claim the next rebuild overturns; the only honest line until
@@ -1428,18 +1456,59 @@ Item {
 
     // ── Totals ───────────────────────────────────────────────────────────────
     readonly property int totalPackages: live ? (engine.plannedCount || 0) : (edition ? edition.totals.packages : 0)
-    readonly property int installedPackages: live || settling ? (engine.completedCount || 0) : (edition ? edition.totals.packages - edition.totals.failed : 0)
+    // While a run goes: the packages whose state says installed, the same
+    // states the tiles fill from. The engine's own count only takes a
+    // system pass's packages in when the pass is verified at its end, which
+    // left "0 of 90" beside a grid of ticks.
+    // While a download phase goes: the packages that are in, installed or
+    // not. The engine puts a downloaded package at 0.7 of its work.
+    readonly property int downloadedPackages: {
+        if (!live)
+            return 0;
+        const states = engine.itemStates || ({});
+        let n = 0;
+        for (const k in states) {
+            const st = states[k];
+            if (st && (st.status === "done" || st.status === "confirming" || (st.fraction || 0) >= 0.7))
+                n++;
+        }
+        return n;
+    }
+    // The count the line beside the ring says while a run goes, counting
+    // up to where it is rather than jumping; down (a new phase) it jumps
+    readonly property int countNow: live ? (engine.phase.indexOf("download") !== -1 ? downloadedPackages : installedPackages) : 0
+    property real countShown: countNow
+    Behavior on countShown {
+        enabled: dash.motion && dash.countNow > dash.countShown
+        NumberAnimation {
+            duration: 700
+            easing.type: Easing.OutCubic
+        }
+    }
+    readonly property int installedPackages: {
+        if (live || settling) {
+            const states = engine.itemStates || ({});
+            let n = 0;
+            for (const k in states)
+                if (states[k] && (states[k].status === "done" || states[k].status === "confirming"))
+                    n++;
+            return Math.max(n, engine.completedCount || 0);
+        }
+        return edition ? edition.totals.packages - edition.totals.failed : 0;
+    }
     // What failed: the engine's count until the run's edition says it
     readonly property int failedTotal: settling ? (engine.failedCount || 0) : (edition ? edition.totals.failed || 0 : 0)
     readonly property int totalCves: edition ? (edition.totals.cves || 0) : 0
     readonly property int closedCves: {
         let n = 0;
         for (const st of stories) {
-            const adv = (st.facts || {}).advisory;
-            if (!adv || adv.type !== "security")
-                continue;
-            if (storyState(st) === "done")
-                n += st.facts.cves !== undefined ? st.facts.cves : (adv.ids || []).filter(i => i.toUpperCase().indexOf("CVE-") === 0).length;
+            // Every story the total counts, the ones whose CVEs only their
+            // notes name included: counted by the advisory alone, a run
+            // whose fixes were all named in notes stayed at "0 of 242"
+            // while the packages landed one after another
+            const n_ = cvesOf(st);
+            if (n_ > 0 && storyState(st) === "done")
+                n += n_;
         }
         return n;
     }
@@ -1834,7 +1903,6 @@ Item {
                             readonly property var segments: {
                                 const log = dash.phaseLog.filter(p => p[0] !== "idle");
                                 const out = [];
-                                const total = Math.max(1, dash.elapsed);
                                 for (let i = 0; i < log.length; i++) {
                                     const a = log[i][1], b = i + 1 < log.length ? log[i + 1][1] : (dash.live ? null : dash.elapsed);
                                     const label = dash.phaseName(log[i][0]);
@@ -1848,9 +1916,11 @@ Item {
                                             current: dash.live && i === log.length - 1
                                         });
                                 }
-                                // A phase of a few per cent is a sliver without a
-                                // name: left out, the rest share the bar
-                                return out.filter(x => x.current || ((x.b !== null ? x.b : dash.elapsed) - x.a) / total >= 0.03);
+                                // Every phase keeps room for its name (see widths),
+                                // so a short one stays: left out by its share of
+                                // the run, it vanished once the run had gone on long
+                                // enough. Only a blink under a second is noise.
+                                return out.filter(x => x.current || ((x.b !== null ? x.b : dash.elapsed) - x.a) >= 1);
                             }
 
                             // Each phase's words, the time with them: the current
@@ -2140,10 +2210,23 @@ Item {
                 id: fwPanel
                 Layout.columnSpan: grid.wide ? 2 : 1
                 Layout.preferredWidth: grid.width
-                readonly property var updates: dash.host && dash.host.firmware ? (dash.host.firmware.updates || []) : []
+                // What waits, from fwupd, before a run and at rest; the
+                // run's own firmware stories while it goes and after it, so
+                // the card says what happened too
+                readonly property var waiting: dash.host && dash.host.firmware ? (dash.host.firmware.updates || []) : []
+                readonly property var ran: dash.stories.filter(st => (st.facts || {}).kind === "firmware").map(st => ({
+                            name: st.name,
+                            current: st.from || "",
+                            next: st.to || "",
+                            summary: st.error || "",
+                            homepage: st.homepage || "",
+                            story: st
+                        }))
+                readonly property bool fromRun: dash.live || dash.settling || dash.reviewing || (!dash.pending && waiting.length === 0)
+                readonly property var updates: fromRun ? ran : waiting
                 title: Tr.t("Firmware")
                 note: updates.length === 1 ? Tr.t("1 device") : Tr.t("%1 devices").arg(updates.length)
-                visible: updates.length > 0 && !dash.live
+                visible: updates.length > 0
 
                 Repeater {
                     model: fwPanel.updates
@@ -2198,6 +2281,12 @@ Item {
                                         color: Theme.surfaceVariantText
                                         elide: Text.ElideRight
                                     }
+                                    // From the run: installed or failed
+                                    StateBadge {
+                                        readonly property string st_: fwRow.modelData.story ? dash.storyState(fwRow.modelData.story) : ""
+                                        visible: st_ === "done" || st_ === "error" || (dash.live && st_ === "active")
+                                        state_: st_
+                                    }
                                     DActionButton {
                                         visible: fwHover.hovered && (fwRow.modelData.homepage || "") !== ""
                                         buttonSize: 24
@@ -2245,9 +2334,9 @@ Item {
                 }
             }
 
-            // ── The left column: what is downloaded, the system, the timeline ──
-            // One at a time; "After this run" joins below when this side is
-            // the shorter one (see afterLeft)
+            // ── The left column: the system at rest ──
+            // "After this run" joins it when this side is the shorter one,
+            // and takes it over outside rest (see afterLeft)
             ColumnLayout {
                 id: leftColumn
                 Layout.preferredWidth: grid.half
@@ -2256,7 +2345,7 @@ Item {
                 spacing: Theme.spacingS
                 // From the same facts as the panels in it, never from their
                 // visibility, which follows this one's
-                visible: (dash.resting && dash.host !== null) || (dash.stories.length > 0 && !dash.pending && !dash.resting && !dash.preparing)
+                visible: dash.pairPending || (dash.resting && dash.host !== null)
 
                 // ── System (at rest) ──
                 Panel {
@@ -2280,154 +2369,13 @@ Item {
                         onActivated: dash.host.openTab(1)
                     }
                 }
-
-                // ── Timeline ──
-                Panel {
-                    id: timelinePanel
-                    Layout.fillWidth: true
-                    Layout.fillHeight: !dash.afterLeft
-                    title: Tr.t("Timeline per story")
-                    note: Tr.t("download and install")
-                    visible: dash.stories.length > 0 && !dash.pending && !dash.resting
-
-                    Item {
-                        id: timeline
-                        Layout.fillWidth: true
-                        property bool all: false
-                        readonly property var rows: all ? dash.stories : dash.stories.slice(0, 8)
-                        readonly property int labelW: Math.min(170, width * 0.3)
-                        readonly property int rowH: 20
-                        Layout.preferredHeight: rows.length * rowH + 22
-                        function px(t) {
-                            return labelW + (width - labelW - 4) * Math.max(0, t) / dash.span;
-                        }
-
-                        Repeater {
-                            model: dash.tickCount
-                            delegate: Item {
-                                required property int index
-                                readonly property real at: index * dash.tickStep
-                                x: timeline.px(at)
-                                height: timeline.height
-                                Rectangle {
-                                    width: 1
-                                    height: timeline.rows.length * timeline.rowH
-                                    color: Theme.withAlpha(Theme.surfaceText, 0.07)
-                                }
-                                StyledText {
-                                    y: timeline.rows.length * timeline.rowH + 4
-                                    x: Math.max(-parent.x + timeline.labelW, Math.min(timeline.width - parent.x - width, -width / 2))
-                                    text: dash.fmtTime(parent.at)
-                                    font.pixelSize: Theme.fontSizeSmall - 2
-                                    color: Theme.surfaceVariantText
-                                }
-                            }
-                        }
-
-                        Repeater {
-                            model: timeline.rows
-                            delegate: Item {
-                                id: tRow
-                                required property var modelData
-                                required property int index
-                                readonly property var spans: dash.storySpans(modelData)
-                                y: index * timeline.rowH
-                                width: timeline.width
-                                height: timeline.rowH
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: 4
-                                    color: dash.selected === tRow.modelData.id ? Theme.withAlpha(Theme.primary, 0.1) : (rowHover.containsMouse ? Theme.withAlpha(Theme.surfaceText, 0.04) : "transparent")
-                                }
-                                StyledText {
-                                    width: timeline.labelW - 10
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    horizontalAlignment: Text.AlignRight
-                                    text: tRow.modelData.name
-                                    font.pixelSize: Theme.fontSizeSmall - 1
-                                    color: Theme.surfaceText
-                                    wrapMode: Text.NoWrap
-                                    maximumLineCount: 1
-                                    elide: Text.ElideRight
-                                }
-                                Repeater {
-                                    model: [["dl", 0], ["inst", 1], ["work", 2]]
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        readonly property var span: tRow.spans[modelData[0]] || null
-                                        visible: span !== null
-                                        x: span ? timeline.px(span[0]) : 0
-                                        width: span ? Math.max(4, timeline.px(span[1] !== null && span[1] !== undefined ? span[1] : dash.elapsed) - x) : 0
-                                        y: 5
-                                        height: timeline.rowH - 10
-                                        radius: 3
-                                        // A story that failed in the error colour
-                                        color: dash.storyState(tRow.modelData) === "error" ? Ui.failColor : dash.series[modelData[1]]
-                                        opacity: dash.live && span && (span[1] === null || span[1] === undefined) ? 0.55 : 1
-                                        Behavior on opacity {
-                                            NumberAnimation {
-                                                duration: 300
-                                            }
-                                        }
-                                    }
-                                }
-                                MouseArea {
-                                    id: rowHover
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: dash.select(tRow.modelData.id)
-                                }
-                                Tip {
-                                    visible: rowHover.containsMouse
-                                    x: Math.min(tRow.width - width, timeline.labelW)
-                                    y: -height - 2
-                                    z: 5
-                                    text: {
-                                        const s = tRow.spans, out = [tRow.modelData.name];
-                                        if (s.dl)
-                                            out.push(Tr.t("download %1–%2").arg(dash.fmtTime(s.dl[0])).arg(s.dl[1] !== null ? dash.fmtTime(s.dl[1]) : "…"));
-                                        if (s.inst)
-                                            out.push(Tr.t("install %1–%2").arg(dash.fmtTime(s.inst[0])).arg(s.inst[1] !== null ? dash.fmtTime(s.inst[1]) : "…"));
-                                        if (s.work)
-                                            out.push(Tr.t("work %1–%2").arg(dash.fmtTime(s.work[0])).arg(s.work[1] !== null ? dash.fmtTime(s.work[1]) : "…"));
-                                        if (tRow.modelData.bytes > 0)
-                                            out.push(dash.bytes(tRow.modelData.bytes));
-                                        return out.join(" · ");
-                                    }
-                                }
-
-                            }
-                        }
-
-                        // Now
-                        Rectangle {
-                            visible: dash.live
-                            x: timeline.px(dash.elapsed)
-                            width: 2
-                            height: timeline.rows.length * timeline.rowH
-                            color: Theme.primary
-                        }
-                    }
-
-                    MoreLine {
-                        shown: timeline.rows.length
-                        total: dash.stories.length
-                        all: timeline.all
-                        onToggled: timeline.all = !timeline.all
-                    }
-                    Legend {
-                        entries: [[Tr.t("download"), dash.series[0]], [Tr.t("install"), dash.series[1]], [Tr.t("other"), dash.series[2]]]
-                    }
-                }
             }
 
             // ── What it means: security, and what follows ──
             ColumnLayout {
                 id: sideColumn
-                // Before a run the left side has nothing: the tiles above
-                // say what is downloaded, so this one takes the width
+                // Before a run without advisories the left side has nothing:
+                // "After this run" then takes the width
                 Layout.columnSpan: grid.wide && !leftColumn.visible ? 2 : 1
                 Layout.preferredWidth: grid.wide && !leftColumn.visible ? grid.width : grid.half
                 Layout.fillWidth: true
@@ -2469,7 +2417,7 @@ Item {
                         readonly property real baseH: secRepeater.count > 5 ? Math.round(5.4 * (rowH + Theme.spacingS)) : secList.implicitHeight
                         // With "After this run" on the left: as tall as that
                         // column, scrolling only past it
-                        readonly property real roomH: dash.afterLeft ? dash.leftCardH + Theme.spacingS + afterPanel.implicitHeight - 56 : 0
+                        readonly property real roomH: dash.afterLeft ? (dash.leftCardH >= 0 ? dash.leftCardH + Theme.spacingS : 0) + afterPanel.implicitHeight - 56 : 0
                         Layout.preferredHeight: Math.min(secList.implicitHeight, Math.max(baseH, roomH))
                         contentHeight: secList.implicitHeight
                         clip: true
@@ -3311,6 +3259,8 @@ Item {
         if (p === "dnf-install" || p.indexOf("install") !== -1)
             return Tr.t("install");
         switch (p) {
+        case "dnf-transaction":
+            return Tr.t("transaction check");
         case "starting":
             return Tr.t("authorise");
         case "verifying":
@@ -3611,7 +3561,11 @@ Item {
             id: tileIn
             target: tile
         }
-        Component.onCompleted: if (dash.inWave()) dash.reveal(tile, tileIn)
+        Component.onCompleted: {
+            fillShown = fillTarget;
+            if (dash.inWave())
+                dash.reveal(tile, tileIn);
+        }
         Connections {
             target: dash
             function onWaveChanged() {
@@ -3624,37 +3578,74 @@ Item {
             }
         }
 
-        // The fill: the share done, in the accent; a failure in its colour
-        Rectangle {
-            id: tileFill
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            radius: tile.radius
-            visible: tile.showFill || tile.failed
-            width: tile.failed ? tile.width : tile.width * tile.fill
-            color: tile.failed ? Theme.withAlpha(Ui.failColor, 0.16) : (tile.state_ === "done" ? Theme.withAlpha(Theme.primary, 0.14) : Theme.withAlpha(Theme.primary, 0.22))
-            Behavior on width {
-                enabled: dash.motion
-                NumberAnimation {
-                    duration: 400
-                    easing.type: Easing.OutCubic
-                }
-            }
-            Behavior on color {
-                ColorAnimation {
-                    duration: 300
-                }
+        // The fill: the share done, in the accent; a failure in its colour.
+        // The work is reported in steps (a tenth of a second apart at best,
+        // sometimes a third of a package at once), so the fill does not take
+        // them as they come: it follows them like a critically damped
+        // spring, every frame, keeping its speed between reports. It grows
+        // on without stopping at each step, never past where the work is,
+        // and a big step is a quick, smooth growth rather than a jump.
+        readonly property bool fillSolid: failed || state_ === "done"
+        readonly property color fillColor: failed ? Theme.withAlpha(Ui.failColor, 0.16) : (state_ === "done" ? Theme.withAlpha(Theme.primary, 0.14) : Theme.withAlpha(Theme.primary, 0.22))
+        readonly property real fillTarget: failed ? 1 : Math.max(0, Math.min(1, fill))
+        property real fillShown: 0
+        property real fillVel: 0
+        onFillTargetChanged: {
+            // Back (a new run) or without motion: at once
+            if (!dash.motion || fillTarget < fillShown - 0.0005) {
+                fillShown = fillTarget;
+                fillVel = 0;
             }
         }
-        // The leading edge of the work in progress
-        Rectangle {
-            visible: tile.showFill && tile.state_ === "active" && tile.fill > 0 && tile.fill < 1
-            x: tileFill.width - 1
-            width: 2
-            height: tile.height
-            color: Theme.primary
-            opacity: 0.7
+        FrameAnimation {
+            running: tile.visible && dash.motion && (tile.fillTarget - tile.fillShown > 0.0002 || tile.fillVel > 0.0002)
+            onTriggered: {
+                const dt = Math.min(0.05, frameTime);
+                const w = 4.5;
+                const gap = tile.fillTarget - tile.fillShown;
+                let v = tile.fillVel + (w * w * gap - 2 * w * tile.fillVel) * dt;
+                v = Math.max(0, v);
+                let x = tile.fillShown + v * dt;
+                if (x >= tile.fillTarget) {
+                    x = tile.fillTarget;
+                    v = 0;
+                }
+                tile.fillVel = v;
+                tile.fillShown = x;
+            }
+        }
+        readonly property real fillW: width * fillShown
+        // In device pixels: on a scaled screen a logical pixel is more
+        readonly property real dpr: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
+        readonly property real fillPx: Math.floor(fillW * dpr) / dpr
+        Item {
+            anchors.fill: parent
+            visible: tile.showFill || tile.failed
+            Rectangle {
+                id: tileFill
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: tile.fillPx
+                radius: tile.radius
+                // Square while it moves, so the edge pixel meets it
+                topRightRadius: tile.fillSolid ? tile.radius : 0
+                bottomRightRadius: tile.fillSolid ? tile.radius : 0
+                color: tile.fillColor
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 300
+                    }
+                }
+            }
+            Rectangle {
+                x: tile.fillPx
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 1 / tile.dpr
+                visible: !tile.fillSolid && tile.fillW > 0
+                color: tile.fillColor
+                opacity: (tile.fillW - tile.fillPx) * tile.dpr
+            }
         }
 
         Item {
@@ -3994,6 +3985,19 @@ Item {
         }
         property string value: ""
         property string label: ""
+        // A count ("22", "22 / 242") counts up to its new value instead of
+        // jumping; anything else (a size, a word) is shown as it is. Down
+        // it jumps: a count that falls is a new count, not progress.
+        readonly property var _count: /^(\d+)(\s*\/\s*\d+)?$/.exec(value)
+        readonly property int _target: _count ? Number(_count[1]) : 0
+        property real _num: _target
+        Behavior on _num {
+            enabled: dash.motion && kpi._target > kpi._num
+            NumberAnimation {
+                duration: 700
+                easing.type: Easing.OutCubic
+            }
+        }
         // How far along, 0–1, as a line filling along the bottom while a run
         // goes; below zero, no line
         property real fill: -1
@@ -4116,7 +4120,7 @@ Item {
             anchors.rightMargin: kpi.spark.length > 1 ? parent.width * 0.5 : Theme.spacingS
             StyledText {
                 width: parent.width
-                text: parent.parent.value
+                text: kpi._count ? Math.round(kpi._num) + (kpi._count[2] || "") : kpi.value
                 font.pixelSize: Theme.fontSizeLarge
                 font.weight: Font.DemiBold
                 color: Theme.surfaceText
@@ -4231,31 +4235,6 @@ Item {
             wrapMode: tip.maxWidth > 0 ? Text.WordWrap : Text.NoWrap
             font.pixelSize: Theme.fontSizeSmall - 1
             color: Theme.tooltipText !== undefined ? Theme.tooltipText : Theme.surfaceText
-        }
-    }
-
-    component Legend: Flow {
-        property var entries: []
-        Layout.fillWidth: true
-        spacing: Theme.spacingM
-        Repeater {
-            model: parent.entries
-            delegate: Row {
-                required property var modelData
-                spacing: 5
-                Rectangle {
-                    width: 10
-                    height: 10
-                    radius: 3
-                    color: modelData[1]
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                StyledText {
-                    text: modelData[0]
-                    font.pixelSize: Theme.fontSizeSmall - 1
-                    color: Theme.surfaceVariantText
-                }
-            }
         }
     }
 

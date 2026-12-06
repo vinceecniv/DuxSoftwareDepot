@@ -11,7 +11,7 @@ as flatpak_helper.py, so the QML side needs no output scraping:
   {"event":"progress","name":...,"phase":...,"percent":P,
    "bytesTransferred":N,"bytesTotal":N}                      (bytes: download phase)
   {"event":"op-done","name":...,"phase":...}
-  {"event":"script","name":...}                              scriptlet running
+  {"event":"script","name":...,"type":"posttrans"|"trigger"|...}  scriptlet running
   {"event":"error","message":...}
   {"event":"done","ok":true|false,"failed":[names]}
 
@@ -165,6 +165,32 @@ class DownloadProgress(libdnf5.repo.DownloadCallbacks):
         return 0
 
 
+def _script_kind(script_type):
+    """A scriptlet's type as one stable word: "pre", "post", "preun",
+    "postun", "pretrans", "posttrans", "preuntrans", "postuntrans",
+    "trigger", "sysusers" or "other"."""
+    t = libdnf5.rpm.TransactionCallbacks
+    kinds = {
+        "ScriptType_PRE_INSTALL": "pre",
+        "ScriptType_POST_INSTALL": "post",
+        "ScriptType_PRE_UNINSTALL": "preun",
+        "ScriptType_POST_UNINSTALL": "postun",
+        "ScriptType_PRE_TRANSACTION": "pretrans",
+        "ScriptType_POST_TRANSACTION": "posttrans",
+        "ScriptType_PREUN_TRANSACTION": "preuntrans",
+        "ScriptType_POSTUN_TRANSACTION": "postuntrans",
+        "ScriptType_TRIGGER_PRE_INSTALL": "trigger",
+        "ScriptType_TRIGGER_INSTALL": "trigger",
+        "ScriptType_TRIGGER_UNINSTALL": "trigger",
+        "ScriptType_TRIGGER_POST_UNINSTALL": "trigger",
+        "ScriptType_SYSUSERS": "sysusers",
+    }
+    for attr, kind in kinds.items():
+        if getattr(t, attr, None) == script_type:
+            return kind
+    return "other"
+
+
 class RpmProgress(libdnf5.rpm.TransactionCallbacks):
     """Per-package install/remove progress from the rpm transaction."""
 
@@ -244,9 +270,19 @@ class RpmProgress(libdnf5.rpm.TransactionCallbacks):
         emit({"event": "op-done", "name": self._pkg_name(item), "phase": "remove"})
 
     def script_start(self, item, nevra, type):
+        # After the last package is in, rpm runs what the packages left for
+        # the end: a kernel's %posttrans builds its boot image (twenty
+        # seconds and more), a policy package rebuilds the policy, file
+        # triggers reload systemd. Every row is full by then, so without a
+        # word about it the run looked stuck. Triggers can come without a
+        # package item; their nevra still names the package.
         name = self._pkg_name(item)
-        if name:
-            emit({"event": "script", "name": name})
+        if not name:
+            try:
+                name = nevra.get_name()
+            except Exception:
+                name = ""
+        emit({"event": "script", "name": name, "type": _script_kind(type)})
 
     def script_error(self, item, nevra, type, return_code):
         emit({"event": "warning",

@@ -180,6 +180,21 @@ in-app when the plugin offers its own update.
   the run ends, still gets its edition, with the measurements taken until
   then; the newest run without one is built from the log when it is shown.
 
+- **A run that updates the shell restarts it.** dms now carries its QML
+  inside its binary and runs it from a read-only copy, so an update no
+  longer reloads the running shell: it stayed on its old version until
+  restarted by hand. Once the run is written down, the plugin restarts
+  the shell itself, a few seconds after the result shows; apps keep
+  running, and the window comes back if it was open. While the Fedora
+  upgrade is downloading it asks instead.
+- **The end of the system pass says what it is doing.** After the last
+  package is in, rpm runs what the packages left for the end: a kernel
+  builds its boot image, a policy package rebuilds the policy, systemd
+  reloads. That took about a minute with every tile full and nothing
+  moving, which looked like a run waiting on its last packages. The
+  band now says "Building the boot image for the new kernel…" or
+  "Finishing system packages…", and the phase bar has a *finishing* part.
+
 ## 2.2.0 — 2026-11-24
 
 Thanks to @Dimariqe, who wrote and tested most of this on Arch

@@ -3269,6 +3269,8 @@ Item {
         switch (p) {
         case "dnf-transaction":
             return Tr.t("transaction check");
+        case "dnf-finishing":
+            return Tr.t("finishing");
         case "starting":
             return Tr.t("authorise");
         case "verifying":

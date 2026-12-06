@@ -10,7 +10,6 @@
     "Downloading Flatpak updates…": "Flatpak-updates downloaden…",
     "Installing Flatpak updates…": "Flatpak-updates installeren…",
     "Updating firmware…": "Firmware bijwerken…",
-    "Updating Dux Shell… (shell may reload)": "Dux Shell bijwerken… (shell kan herladen)",
     "Finished with issues": "Afgerond met problemen",
     "Everything up to date": "Alles is bijgewerkt",
     "Update failed": "Update mislukt",
@@ -28,7 +27,6 @@
     "failed": "mislukt",
     "queued": "in wachtrij",
     "completed": "voltooid",
-    "runs last · reloads the shell": "als laatste · herlaadt de shell",
     "fwupdmgr exit %1": "fwupdmgr exit %1",
     "just now": "zojuist",
     "%1m ago": "%1 min geleden",
@@ -974,5 +972,11 @@
     "Size": "Grootte",
     "Packages": "Pakketten",
     "In Installed": "In Geïnstalleerd",
-    "transaction check": "transactiecontrole"
+    "transaction check": "transactiecontrole",
+    "Updating Dux Shell… (the shell restarts afterwards)": "Dux Shell bijwerken… (daarna herstart de shell)",
+    "runs last · restarts the shell": "als laatste · herstart de shell",
+    "Building the boot image for the new kernel…": "Opstartbestand voor de nieuwe kernel maken…",
+    "Finishing system packages…": "Systeempakketten afronden…",
+    "finishing": "afronden",
+    "The shell was updated and still runs its previous version.": "De shell is bijgewerkt en draait nog de vorige versie."
 }

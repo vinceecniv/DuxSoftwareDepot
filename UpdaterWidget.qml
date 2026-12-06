@@ -80,7 +80,7 @@ PluginComponent {
     // that finished after the run, and succeeded, has had its say — a fixed
     // quarter of an hour let it come back while the daemon still answered
     // from before. An entry goes once such a check no longer reports it, or
-    // after a day; it is persisted, because the DMS pass reloads the shell
+    // after a day; it is persisted, because the DMS pass restarts the shell
     // and with it this plugin.
     readonly property var _succeeded: Backend.replaying ? ({}) : (pluginData.justUpdated || {})
     readonly property int _succeededMs: 24 * 3600 * 1000
@@ -1163,8 +1163,11 @@ PluginComponent {
     readonly property var actionLogger: actionLog
 
     // ── Shell-pass log survival ─────────────────────────────────────────────
-    // Updating dms/quickshell reloads the shell before the run can write its
-    // log entry (and the per-app dms route has no completion hook at all).
+    // Updating dms/quickshell could reload the shell before the run wrote its
+    // log entry: older shells reload when their QML changes on disk, and a
+    // shell restarted by hand mid-run does the same (the per-app dms route
+    // has no completion hook at all). The restart this file does itself
+    // waits for the entry; see _restartAfterShellPass.
     // Stash the planned entry beforehand; the next start verifies against
     // the rpm database what actually arrived and writes the swallowed entry
     // with its original timestamp.
@@ -1558,6 +1561,76 @@ PluginComponent {
     onPluginDataChanged: {
         _replayPendingRunLog();
         _restoreFailures();
+        _reopenAfterShellRestart();
+    }
+
+    // ── Restarting the shell after its own update ───────────────────────────
+    // The shell used to pick up its new version by itself: Quickshell reloads
+    // when its QML changes on disk. Since dms carries its QML inside the
+    // binary and runs it from a read-only copy under /run, an update changes
+    // nothing the running shell can see, so it stayed on the old version
+    // until someone restarted it. A run that updated the shell restarts it
+    // when it is done. That is quick and the apps keep running; only the
+    // bar, the launcher and this window go away for a moment.
+    //
+    // Restarted only once the run is written down (log, edition, failures),
+    // and the window comes back after the restart if it was open, so the
+    // result is still there to read.
+    property bool _reopenChecked: false
+
+    function _shellArrivedThisRun() {
+        for (const ri of engine.runItems || []) {
+            const repo = ri.pkg.repo;
+            if (repo === "flatpak" || repo === "firmware" || repo === "appimage" || repo === "aur")
+                continue;
+            if (!engine.shellPackagePattern.test(store.stripArch(ri.pkg.name)))
+                continue;
+            if ((engine.itemStates[ri.key] || {}).status === "done")
+                return true;
+        }
+        return false;
+    }
+
+    function _restartAfterShellPass() {
+        if (Backend.replaying || root._runIsReplay || !_shellArrivedThisRun())
+            return;
+        // The Fedora upgrade's download runs inside the shell; ending it
+        // halfway is not ours to do. Then the restart is offered instead.
+        if (fedoraUpgrade && fedoraUpgrade.phase === "downloading") {
+            notify(Tr.t("Restart the shell to finish the update"), Tr.t("The shell was updated and still runs its previous version."), "restart");
+            return;
+        }
+        shellRestartTimer.restart();
+    }
+
+    Timer {
+        id: shellRestartTimer
+        // Long enough for the result to be seen and the settings to reach
+        // the disk; short enough to read as part of the run
+        interval: 3000
+        onTriggered: {
+            if (engine.running)
+                return;
+            PluginService.savePluginData("dankSoftwareDepot", "reopenAfterShellRestart", updaterWindow.visible ? Date.now() : 0);
+            Qt.callLater(() => Quickshell.execDetached(["dms", "restart"]));
+        }
+    }
+
+    function _reopenAfterShellRestart() {
+        if (_reopenChecked || Object.keys(pluginData || {}).length === 0)
+            return;
+        _reopenChecked = true;
+        const at = pluginData.reopenAfterShellRestart || 0;
+        if (at === 0)
+            return;
+        PluginService.savePluginData("dankSoftwareDepot", "reopenAfterShellRestart", 0);
+        // A restart takes seconds; a flag much older than that is from a
+        // restart that never came back here, and opening the window at some
+        // later login would be a surprise
+        if (Date.now() - at < 60000) {
+            updaterWindow.activate();
+            updaterWindow.openTab(0);
+        }
     }
 
     function _replayPendingRunLog() {
@@ -2489,6 +2562,8 @@ PluginComponent {
                 if (!root._logAwaitingVerification)
                     root._evaluateReboot();
             }
+            if (!root._logAwaitingVerification)
+                root._restartAfterShellPass();
         }
 
         // The answer the log entry was waiting for. A package the check still
@@ -2512,6 +2587,7 @@ PluginComponent {
             // reason.
             if (engine.completedCount > 0)
                 root._evaluateReboot();
+            root._restartAfterShellPass();
         }
     }
 

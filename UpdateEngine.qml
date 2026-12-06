@@ -18,7 +18,7 @@ Item {
 
     // ── Public state ─────────────────────────────────────────────────────────
     property bool running: false
-    // idle | starting | dnf-download | dnf-transaction | dnf-install | flatpak | snap | brew | plugins | verifying | done | failed | cancelled
+    // idle | starting | dnf-download | dnf-transaction | dnf-install | dnf-finishing | flatpak | snap | brew | plugins | verifying | done | failed | cancelled
     // How far libdnf5 is through checking and ordering the transaction
     property int transactionPercent: 0
     property string phase: "idle"
@@ -55,6 +55,8 @@ Item {
             return _dnfStageY > 0 && _daemonKind === "shell" ? Tr.t("package %1 of %2").arg(Math.min(_dnfStageX + 1, _dnfStageY)).arg(_dnfStageY) : Tr.t("Loading repositories…");
         case "aur":
             return _aurNotice;
+        case "dnf-finishing":
+            return _finishingKernel || currentItem === "" ? "" : currentItem;
         case "dnf-install":
         case "dms":
             return _dnfStageY > 0 ? Tr.t("step %1 of %2").arg(Math.min(_dnfStageX + 1, _dnfStageY)).arg(_dnfStageY) : "";
@@ -157,11 +159,13 @@ Item {
     // loses the held exclusions.
     property var pendingUpdates: []
 
-    // Updating DMS/Quickshell packages makes Quickshell live-reload the shell,
-    // which tears down this UI mid-run. They are excluded from the first dnf
-    // pass and updated in a separate final pass once everything else is done;
+    // Updating DMS/Quickshell packages used to make Quickshell live-reload the
+    // shell, tearing down this UI mid-run; a dms that carries its QML in the
+    // binary no longer does, and the widget restarts the shell once the run
+    // is written down. Either way they are excluded from the first dnf pass
+    // and updated in a separate final pass once everything else is done;
     // that transaction runs inside the daemon, so it completes even if the
-    // shell reloads while it runs.
+    // shell goes away while it runs.
     // The dux-* names are the ones Dux Labs suggests packagers move to with
     // 2.0; dms-shell is what Arch and Debian already call it.
     readonly property var shellPackageNames: ["dms", "dms-git", "dms-cli", "dms-greeter", "dms-shell", "dms-shell-git", "dms-shell-bin", "dux-shell", "dux-shell-git", "dux-greeter", "quickshell", "quickshell-git"]
@@ -250,6 +254,7 @@ Item {
             return 1;
         case "dnf-transaction":
         case "dnf-install":
+        case "dnf-finishing":
             return 2;
         case "flatpak":
             return _flatpakStillDownloading ? 1 : 2;
@@ -295,6 +300,8 @@ Item {
             return Tr.t("Checking the transaction…");
         case "dnf-install":
             return Tr.t("Installing system packages…");
+        case "dnf-finishing":
+            return _finishingKernel ? Tr.t("Building the boot image for the new kernel…") : Tr.t("Finishing system packages…");
         case "flatpak":
             return _flatpakStillDownloading ? Tr.t("Downloading Flatpak updates…") : Tr.t("Installing Flatpak updates…");
         case "appimage":
@@ -302,7 +309,7 @@ Item {
         case "firmware":
             return Tr.t("Updating firmware…");
         case "dms":
-            return Tr.t("Updating Dux Shell… (shell may reload)");
+            return Tr.t("Updating Dux Shell… (the shell restarts afterwards)");
         case "aur":
             return Tr.t("Building AUR packages… (this can take a while)");
         case "brew":
@@ -970,7 +977,7 @@ Item {
                 fraction: 0,
                 // Only the shell's own packages reload it; the rest are only
                 // travelling with them to save an authorisation
-                detail: shellPackagePattern.test(base) ? Tr.t("runs last · reloads the shell") : ""
+                detail: shellPackagePattern.test(base) ? Tr.t("runs last · restarts the shell") : ""
             };
             shellMap[base] = "system/" + base;
             expectedEvr[base] = pkg.toVersion || "";
@@ -1603,6 +1610,7 @@ Item {
         // to a prompt (Ui.authNotice)
         _helperNotice = Backend.backendId === "pacman" && !Backend.useSudo ? Ui.authNotice("sudo-asks") : "";
         _systemPassOk = false;
+        _finishingKernel = false;
         _helperPlanBytes = 0;
         _helperTransferred = 0;
         phase = "dnf-download";
@@ -1664,7 +1672,7 @@ Item {
                 break;
             _mark(key, event.phase === "install" || event.phase === "remove" ? "i0" : "d0", true);
             if (event.phase === "install" || event.phase === "remove") {
-                if (_dnfStage !== 2) {
+                if (_dnfStage !== 2 || phase === "dnf-finishing") {
                     _dnfStage = 2;
                     phase = "dnf-install";
                 }
@@ -1752,6 +1760,21 @@ Item {
             _setError(key || _dnfAdopt(event.name || Tr.t("unknown package")), event.message || Tr.t("failed"), event.message || "");
             break;
         }
+        case "script": {
+            // What rpm runs once the packages are in: %posttrans always
+            // comes then; a trigger can fire mid-transaction too, so it
+            // counts only once every row is through. A kernel's posttrans
+            // builds the boot image, the longest of them by far.
+            const kind = event.type || "";
+            const after = kind === "posttrans" || kind === "postuntrans" || phase === "dnf-finishing" || (_dnfStage === 2 && _systemRowsThrough());
+            if (!after)
+                break;
+            _finishingKernel = kind === "posttrans" && /^kernel(-core)?$/.test(event.name || "");
+            currentItem = event.name || "";
+            if (phase !== "dnf-finishing")
+                phase = "dnf-finishing";
+            break;
+        }
         case "done": {
             // A nothing-to-do ending means the helper ran fine but resolved
             // no work — that must not read as "could not start"; the
@@ -1766,6 +1789,20 @@ Item {
         }
         }
     }
+
+    // Every row of the helper pass is done or failed: what rpm still runs
+    // after that is the transaction's end, not a package
+    function _systemRowsThrough() {
+        for (const base in _dnfNameToKey) {
+            const st = itemStates[_dnfNameToKey[base]];
+            if (!st || (st.status !== "done" && st.status !== "error"))
+                return false;
+        }
+        return true;
+    }
+
+    // The scriptlet running now is a kernel's posttrans: the boot image
+    property bool _finishingKernel: false
 
     // When this pass was first requested: the polite waits below (running
     // check, streaming log lines) are capped against this so a confused

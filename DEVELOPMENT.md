@@ -100,6 +100,18 @@ installations and from a repository it builds itself, so it needs `flatpak`
 and its typelib (CI installs them in an Ubuntu container). Without them it
 skips.
 
+`scripts/release_check.py` runs the same checks locally — the one-line
+`python3` steps of the workflow's python job, read from
+`.github/workflows/checks.yml` so there is one list — plus the release
+metadata (a changelog section for plugin.json's version, and a tag that
+names it). `.githooks/pre-push` runs it on the commit being pushed whenever
+`main` or a `v*` tag goes out, and refuses the push when something fails:
+2.3.0 was tagged with 209 strings missing from fourteen catalogs, and CI only
+said so once the release was public. Enable it once per clone with
+`git config core.hooksPath .githooks`; `git push --no-verify` overrides it.
+On a feature branch only `nl.json` needs the new strings while they still
+change; the other fourteen are filled in before the branch reaches `main`.
+
 None of that reads the QML as QML, which is most of this plugin.
 `scripts/qmllint.sh` does, and it is a local tool rather than a CI step for a
 reason worth knowing: the `qs.*` imports are not modules on disk — Quickshell

@@ -3,6 +3,12 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## 2.3.1 — 2026-12-09
+
+- **The new dashboard in every language.** 2.3.0 shipped the dashboard's
+  texts in English and Dutch only; they are now translated into all
+  fifteen languages.
+
 ## 2.3.0 — 2026-12-09
 
 **A completely new update dashboard.** Until now the Updates tab was

@@ -656,6 +656,46 @@ def find_sync_pkg(handle, name):
     return None
 
 
+def _partials(handle, pkgs):
+    """The files a download of `pkgs` leaves while it is under way:
+    <cache>/<file>.part, and the signature's. pacman itself downloads into a
+    download-* directory of its own and moves a file into the cache once it
+    is whole; a transaction run here, as root, downloads into the cache
+    directly, so a download that fails stays behind in it (#54)."""
+    caches = list(getattr(handle, "cachedirs", None) or []) or ["/var/cache/pacman/pkg/"]
+    for pkg in pkgs:
+        filename = getattr(pkg, "filename", "") or ""
+        if not filename:
+            continue
+        for folder in caches:
+            for suffix, size in ((".part", int(getattr(pkg, "download_size", 0) or 0)), (".sig.part", 0)):
+                path = os.path.join(folder, filename + suffix)
+                if os.path.isfile(path):
+                    yield path, size
+
+
+def clear_partials(handle, pkgs, whole_only=False):
+    """Remove what a failed download left of `pkgs` in the cache. A .part
+    file is what pacman resumes from, and it takes the file's size off the
+    download; one as large as the package (a mirror's error page cut off at
+    that size, in #54) leaves nothing to download, after which every
+    `pacman -Syu` fails with "could not find or read package" until the file
+    is removed by hand. `whole_only`: before a transaction, only those, which
+    cannot be a download to resume; after a failed one, all of them."""
+    removed = []
+    for path, size in _partials(handle, pkgs):
+        try:
+            if whole_only and not (size > 0 and os.path.getsize(path) >= size):
+                continue
+            os.remove(path)
+            removed.append(os.path.basename(path))
+        except OSError:
+            continue
+    if removed:
+        print("removed partial downloads from the cache: %s" % ", ".join(removed), file=sys.stderr)
+    return removed
+
+
 def run(action, specs, dry_run=False):
     if not dry_run:
         # The first word of a privileged run: the authorisation is behind it,
@@ -782,7 +822,13 @@ def transact(handle, action, specs, dry_run, out=None):
             out["ops"] = ops
             out["files"] = {pkg.name: pkg.filename for pkg in transaction.to_add}
             return 0
-        transaction.commit()
+        incoming = list(transaction.to_add)
+        clear_partials(handle, incoming, whole_only=True)
+        try:
+            transaction.commit()
+        except pyalpm.error:
+            clear_partials(handle, incoming)
+            raise
     except pyalpm.error as exc:
         emit({"event": "error", "message": str(exc)})
         emit({"event": "done", "ok": False, "failed": _targets(action, specs)})

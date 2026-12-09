@@ -128,6 +128,19 @@ class Transaction:
                 filename = "%s-%s-x86_64.pkg.tar.zst" % (pkg.name, pkg.version)
                 for event in (0, 1, 2, 1, 3):
                     dlcb(filename, event, -523683652)
+        # What libalpm finds in the cache as it starts: a .part file is what
+        # it would resume from (#54)
+        cache = self.handle.cachedirs[0]
+        for name in sorted(os.listdir(cache)):
+            if name.endswith(".part"):
+                _trace("commit finds " + name)
+        # A mirror answers with an error page: libalpm, downloading into the
+        # cache as root, leaves the part it got
+        if SCENARIO.get("downloadFails"):
+            for pkg in self.to_add:
+                with open(os.path.join(cache, pkg.filename + ".part"), "w") as fh:
+                    fh.write("<html>403</html>")
+            raise error("failed to commit transaction (failed to retrieve some files)")
         _trace("commit")
 
     def release(self):
@@ -320,6 +333,9 @@ def run(scenario, *args):
         for name, entry in scenario.get("packages", {}).items():
             if entry.get("cached"):
                 (syscache / ("%s-%s-%s.pkg.tar.zst" % (name, entry["after"], entry.get("arch", "x86_64")))).touch()
+        for name, size in scenario.get("parts", {}).items():
+            entry = scenario["packages"][name]
+            (syscache / ("%s-%s-%s.pkg.tar.zst.part" % (name, entry["after"], entry.get("arch", "x86_64")))).write_text("x" * size)
         env["PACMAN_STUB_CACHE"] = str(syscache)
         env["SUDO_ALLOWS"] = "0" if scenario.get("sudoAsks") else "1"
         if scenario.get("architectures") is not None:
@@ -727,6 +743,27 @@ def main():
     events, trace, proc, raw = run(dict(behind), "upgrade", "dolphin")
     ok &= check("an empty hook directory leaves the transaction alone",
                 proc.returncode == 0 and "commit" in trace, json.dumps(events))
+
+    # #54: a mirror answered with an error page, and libalpm, downloading
+    # into the cache as root, left the .part file. It was as large as the
+    # package, so pacman took it for downloaded and every later -Syu failed.
+    failing = {"downloadFails": True, "packages": {"cachyos-settings": {"installed": "1.4.8-1", "before": "1.4.8-1",
+                                                                         "after": "1.4.9-1", "arch": "any"}}}
+    events, trace, proc, raw = run(failing, "sysupgrade")
+    ok &= check("a failed download leaves no .part file in the cache",
+                proc.returncode == 1 and (event(events, "done") or {}).get("ok") is False
+                and not any(n.endswith(".part") for n in LAST["syscache"]),
+                str(LAST["syscache"]) + " " + json.dumps(events))
+    stuck = dict(failing, downloadFails=False, parts={"cachyos-settings": 1000})
+    events, trace, proc, raw = run(stuck, "sysupgrade")
+    ok &= check("one left before, as large as the package, is gone before the transaction",
+                proc.returncode == 0 and "commit" in trace
+                and not any(line.startswith("commit finds") for line in trace), str(trace))
+    resumable = dict(stuck, parts={"cachyos-settings": 400})
+    events, trace, proc, raw = run(resumable, "sysupgrade")
+    ok &= check("but a shorter one stays, for libalpm to resume",
+                proc.returncode == 0
+                and "commit finds cachyos-settings-1.4.9-1-any.pkg.tar.zst.part" in trace, str(trace))
 
     print("\n" + ("all checks passed" if ok else "FAILURES"))
     return 0 if ok else 1

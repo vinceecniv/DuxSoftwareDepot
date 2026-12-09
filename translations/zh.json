@@ -653,7 +653,6 @@
     "1 package": "1 个软件包",
     "A quiet run: only components updated": "平静的一轮：仅更新了组件",
     "A restart is needed": "需要重启",
-    "After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "更新完成后，对于发行版说明较少的靠前新版本，获取项目自己写的内容：GitHub 上的发行说明，或两个 git 构建之间的提交。",
     "After this run": "本轮之后",
     "CVEs fixed": "已修复的 CVE",
     "Dashboard": "仪表盘",

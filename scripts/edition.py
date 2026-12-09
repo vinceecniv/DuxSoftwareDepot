@@ -1451,7 +1451,13 @@ def main():
             after(ed)
             save(ed)
         elif cmd == "notes":
-            fetch_notes(ed, progress=_progress_line)
+            # After a run only what the check before it fetched, from the
+            # cache: the projects are asked while the updates wait, not once
+            # they are in
+            if "cached" in sys.argv[3:]:
+                fetch_notes(ed, fetch=cached_notes_only)
+            else:
+                fetch_notes(ed, progress=_progress_line)
             save(ed)
         json.dump(ed, sys.stdout, ensure_ascii=False)
         return 0

@@ -36,6 +36,10 @@ Item {
     property var runItems: []
     // Download-phase details
     property real flatpakBytesDone: 0
+    // What flatpak really fetched, as it reports it: much of an update is
+    // often there already, so the done share of the planned size (above)
+    // runs far ahead of it. The download speed counts this one
+    property real flatpakBytesFetched: 0
     property real flatpakSpeed: 0
     property int opsDone: 0
     property int opsTotal: 0
@@ -107,6 +111,8 @@ Item {
     readonly property real runElapsed: _runClock
     property real _runClock: 0
     property double _rateLastBytes: 0
+    // Where the samples of the last late tick begin; -1 when it was on time
+    property int _rateLateFrom: -1
 
     function _runSeconds() {
         return _runStartedAt > 0 ? (Date.now() - _runStartedAt) / 1000 : 0;
@@ -128,7 +134,7 @@ Item {
 
     // Every byte the run has downloaded so far, across its passes
     function _bytesSoFar() {
-        return (_helperTransferred || 0) + (flatpakBytesDone || 0);
+        return (_helperTransferred || 0) + (flatpakBytesFetched || 0);
     }
 
     Timer {
@@ -137,16 +143,39 @@ Item {
         repeat: true
         running: engine.running
         onTriggered: {
+            engine._runClock = engine._runSeconds();
+            // A sample per step of the run's clock, not per tick: when the
+            // shell is busy (the page building itself as downloads start) a
+            // tick comes late, and what came in meanwhile counted as a
+            // quarter second's worth stood as a speed several times the real
+            // one. The late bytes are spread over the steps they came in
+            // Two hours of samples at most: a run past that shows its first
+            // two hours, which is all a chart that size can tell apart anyway
+            const cap = Math.round(7200 / engine.runRateStep);
+            const due = Math.min(cap, Math.floor(engine._runClock / engine.runRateStep));
+            const steps = due - engine.runRate.length;
+            if (steps <= 0)
+                return;
             const now = engine._bytesSoFar();
             const delta = Math.max(0, now - engine._rateLastBytes);
             engine._rateLastBytes = now;
-            engine._runClock = engine._runSeconds();
             const rate = engine.runRate.slice();
-            rate.push(Math.round(delta / engine.runRateStep));
-            // Two hours of samples at most: a run past that shows its first
-            // two hours, which is all a chart that size can tell apart anyway
-            if (rate.length <= 7200 / engine.runRateStep)
-                engine.runRate = rate;
+            // After a late tick the progress that piled up meanwhile is read
+            // only after it: it belongs to those steps too, so this one is
+            // spread back over them along with what they already hold
+            let from = rate.length, bytes = delta;
+            if (engine._rateLateFrom >= 0) {
+                from = engine._rateLateFrom;
+                for (let i = from; i < rate.length; i++)
+                    bytes += rate[i] * engine.runRateStep;
+            }
+            engine._rateLateFrom = steps > 1 ? from : -1;
+            const span = rate.length - from + steps;
+            const each = Math.round(bytes / span / engine.runRateStep);
+            rate.length = from;
+            for (let i = 0; i < span; i++)
+                rate.push(each);
+            engine.runRate = rate;
         }
     }
 
@@ -1016,6 +1045,7 @@ Item {
         runItems = items;
         _flatpakRunError = "";
         flatpakBytesDone = 0;
+        flatpakBytesFetched = 0;
         flatpakSpeed = 0;
         opsDone = 0;
         opsTotal = 0;
@@ -1026,6 +1056,7 @@ Item {
         runRate = [];
         runPhaseLog = [];
         _rateLastBytes = 0;
+        _rateLateFrom = -1;
         _runClock = 0;
         running = true;
         _runStartedAt = Date.now();
@@ -2943,6 +2974,10 @@ Item {
             const ops = _flatpakOps;
             if (ops[event.ref]) {
                 ops[event.ref].fraction = Math.min(1, (event.percent || 0) / 100);
+                const was = ops[event.ref].fetched || 0;
+                const now = Math.max(was, event.bytesTransferred || 0);
+                ops[event.ref].fetched = now;
+                flatpakBytesFetched += now - was;
             }
             const isInstallPhase = (event.status || "").toLowerCase().indexOf("install") !== -1 || (event.status || "").toLowerCase().indexOf("deploy") !== -1;
             if (ops[event.ref])

@@ -653,7 +653,6 @@
     "1 package": "1 paquet",
     "A quiet run: only components updated": "Tournée calme : seuls des composants mis à jour",
     "A restart is needed": "Un redémarrage est nécessaire",
-    "After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Après une tournée de mises à jour, récupérer ce que les projets eux-mêmes ont écrit sur les nouvelles versions en tête de liste, là où la distribution en dit peu : notes de version sur GitHub ou commits entre deux builds git.",
     "After this run": "Après cette tournée",
     "CVEs fixed": "CVE corrigées",
     "Dashboard": "Tableau de bord",

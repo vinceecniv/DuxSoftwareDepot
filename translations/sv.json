@@ -653,7 +653,6 @@
     "1 package": "1 paket",
     "A quiet run: only components updated": "Lugn körning: bara komponenter uppdaterade",
     "A restart is needed": "En omstart behövs",
-    "After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Efter en uppdateringskörning, hämta vad projekten själva skrev om de nya versionerna högst upp, där distributionen säger lite: versionsinformation på GitHub eller commits mellan två git-byggen.",
     "After this run": "Efter den här körningen",
     "CVEs fixed": "åtgärdade CVE",
     "Dashboard": "Översikt",

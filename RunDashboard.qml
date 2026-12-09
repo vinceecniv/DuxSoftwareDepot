@@ -644,7 +644,10 @@ Item {
         running: dash.live && dash.visible
         onTriggered: dash.clock = dash._readClock()
     }
-    onLiveChanged: clock = _readClock()
+    onLiveChanged: {
+        clock = _readClock();
+        _updateEstimate();
+    }
     // Bytes per second, a sample every rateStep
     readonly property var rate: live || settling ? (engine.runRate || []) : (edition ? (edition.rate || []) : [])
     // Seconds between two of those samples
@@ -1147,6 +1150,24 @@ Item {
         const est = widgetRoot && typeof widgetRoot.estimateRunSeconds === "function" ? widgetRoot.estimateRunSeconds(totalPackages) : -1;
         return est > 0 ? Math.max(0, est - elapsed) : -1;
     }
+    // The estimate under the clock, in whole minutes and redone every few
+    // seconds only: a figure that changes all the time is not believed.
+    // -1 while there is no telling yet
+    property int estMinutes: -1
+    property real estSeconds: -1
+    function _updateEstimate() {
+        const r = remaining;
+        estSeconds = r;
+        estMinutes = r < 0 ? -1 : Math.max(0, Math.ceil((r - 10) / 60));
+    }
+    Timer {
+        interval: 5000
+        repeat: true
+        triggeredOnStart: true
+        running: dash.live
+        onTriggered: dash._updateEstimate()
+    }
+    readonly property string estText: estMinutes < 0 ? Tr.t("estimating…") : (estMinutes > 1 ? Tr.t("about %1 min to go").arg(estMinutes) : (engine ? engine.overallFraction || 0 : 0) < 0.9 ? Tr.t("about 1 min to go") : estSeconds > 25 ? Tr.t("under a minute") : Tr.t("almost done"))
     // What a run will ask of the user afterwards, foreseen from the stories:
     // a restart for a kernel, logging in again for the desktop, the shell
     // restarting for the shell, a service restarting for a service
@@ -1625,12 +1646,36 @@ Item {
                         Item {
                             id: ring
                             anchors.fill: parent
-                            property real frac: dash.live ? (dash.engine.overallFraction || 0) : dash.checkShown ? (dash.host ? dash.host.checkFraction || 0 : 0) : (dash.pending ? 0 : 1)
-                            Behavior on frac {
-                                NumberAnimation {
-                                    duration: Theme.expressiveDurations.expressiveSlowEffects
-                                    easing.type: Easing.BezierSpline
-                                    easing.bezierCurve: Theme.expressiveCurves.expressiveSlowEffects
+                            readonly property real fracTarget: Math.max(0, Math.min(1, dash.live ? (dash.engine.overallFraction || 0) : dash.checkShown ? (dash.host ? dash.host.checkFraction || 0 : 0) : (dash.pending ? 0 : 1)))
+                            // Grows as the tiles fill: a spring that follows
+                            // the figure, so steps and jumps in it come out as
+                            // one steady growth. An animation restarted at
+                            // every new figure started from standstill each
+                            // time, which showed as small jolts. Going back (a
+                            // new run, a check) it does at once
+                            property real frac: fracTarget
+                            property real fracVel: 0
+                            onFracTargetChanged: {
+                                if (!dash.motion || fracTarget < frac - 0.0005) {
+                                    frac = fracTarget;
+                                    fracVel = 0;
+                                }
+                            }
+                            FrameAnimation {
+                                running: dash.visible && dash.motion && (ring.fracTarget - ring.frac > 0.0002 || ring.fracVel > 0.0002)
+                                onTriggered: {
+                                    const dt = Math.min(0.05, frameTime);
+                                    const w = 4.5;
+                                    const gap = ring.fracTarget - ring.frac;
+                                    let v = ring.fracVel + (w * w * gap - 2 * w * ring.fracVel) * dt;
+                                    v = Math.max(0, v);
+                                    let x = ring.frac + v * dt;
+                                    if (x >= ring.fracTarget) {
+                                        x = ring.fracTarget;
+                                        v = 0;
+                                    }
+                                    ring.fracVel = v;
+                                    ring.frac = x;
                                 }
                             }
                             readonly property bool busy: dash.live || dash.checkShown
@@ -1757,8 +1802,8 @@ Item {
                             text: ringBox.half === "update" ? Tr.t("Update All") : Tr.t("Check for updates")
                         }
 
-                        // While it runs: the time still to go, the time it has
-                        // taken on hover
+                        // While it runs: the time it has taken, as a clock;
+                        // how far along it is on hover
                         HoverHandler {
                             id: ringTime
                             enabled: dash.live
@@ -1769,7 +1814,7 @@ Item {
                             anchors.leftMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
                             z: 5
-                            text: Tr.t("running for %1").arg(dash.fmtTime(dash.elapsed))
+                            text: Tr.t("%1% done").arg(Math.round((dash.engine.overallFraction || 0) * 100))
                         }
 
                         DIcon {
@@ -1787,7 +1832,7 @@ Item {
                             StyledText {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 visible: !(dash.resting && !dash.checkShown)
-                                text: dash.checkShown ? dash.fmtTime(dash.host ? dash.host.checkElapsedSecs : 0) : dash.pending || dash.preparing ? String(dash.pendingCount) : (dash.live ? (dash.remaining >= 0 ? dash.fmtTime(dash.remaining) : "…") : String(dash.installedPackages))
+                                text: dash.checkShown ? dash.fmtTime(dash.host ? dash.host.checkElapsedSecs : 0) : dash.pending || dash.preparing ? String(dash.pendingCount) : (dash.live ? dash.fmtTime(Math.floor(dash.elapsed)) : String(dash.installedPackages))
                                 font.pixelSize: 24
                                 font.family: Theme.monoFontFamily || "monospace"
                                 font.weight: Font.DemiBold
@@ -1796,7 +1841,7 @@ Item {
                             StyledText {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 topPadding: dash.resting && !dash.checkShown ? 34 : 0
-                                text: dash.live ? Tr.t("to go · %1%").arg(Math.round((dash.engine.overallFraction || 0) * 100)) : dash.checkShown ? Math.round((dash.host ? dash.host.checkFraction || 0 : 0) * 100) + "%" : dash.pending || dash.preparing ? (dash.pendingCount === 1 ? Tr.t("update") : Tr.t("updates")) : dash.resting ? Tr.t("up to date") : (dash.edition && dash.failedTotal > 0 ? Tr.t("with failures") : Tr.t("updated"))
+                                text: dash.live ? dash.estText : dash.checkShown ? Math.round((dash.host ? dash.host.checkFraction || 0 : 0) * 100) + "%" : dash.pending || dash.preparing ? (dash.pendingCount === 1 ? Tr.t("update") : Tr.t("updates")) : dash.resting ? Tr.t("up to date") : (dash.edition && dash.failedTotal > 0 ? Tr.t("with failures") : Tr.t("updated"))
                                 font.pixelSize: Theme.fontSizeSmall - 1
                                 color: Theme.surfaceVariantText
                             }
@@ -4037,12 +4082,19 @@ Item {
                 const v = kpi.spark, n = v.length;
                 if (n < 2)
                     return;
-                const step = Math.max(1, Math.ceil(n / 80));
+                // Buckets of at least a second: progress comes in bursts, so
+                // one sample alone is often nothing or double. Only whole
+                // buckets are drawn; a part-filled last one stood at the
+                // right edge as a stroke that kept coming back
+                const step = Math.max(1, Math.ceil(n / 80), Math.round(1 / Math.max(0.05, dash.rateStep)));
+                const whole = n - n % step;
+                if (whole < 2 * step)
+                    return;
                 const pts = [];
                 let most = 1;
-                for (let i = 0; i < n; i += step) {
+                for (let i = 0; i < whole; i += step) {
                     let sum = 0, m = 0;
-                    for (let j = i; j < Math.min(n, i + step); j++, m++)
+                    for (let j = i; j < i + step; j++, m++)
                         sum += v[j];
                     pts.push(sum / m);
                     most = Math.max(most, sum / m);

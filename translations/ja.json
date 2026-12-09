@@ -653,7 +653,6 @@
     "1 package": "1 パッケージ",
     "A quiet run: only components updated": "静かな回: 更新はコンポーネントのみ",
     "A restart is needed": "再起動が必要です",
-    "After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "更新の後、ディストリビューションの説明が少ない上位の新しいバージョンについて、プロジェクト自身が書いた内容を取得します: GitHub のリリースノート、または 2 つの git ビルド間のコミット。",
     "After this run": "この回の後",
     "CVEs fixed": "修正された CVE",
     "Dashboard": "ダッシュボード",

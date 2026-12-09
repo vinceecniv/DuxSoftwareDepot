@@ -653,7 +653,6 @@
     "1 package": "1 gói",
     "A quiet run: only components updated": "Lượt yên ắng: chỉ cập nhật thành phần",
     "A restart is needed": "Cần khởi động lại",
-    "After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Sau một lượt cập nhật, lấy những gì chính các dự án viết về phiên bản mới ở đầu danh sách, khi bản phân phối nói ít: ghi chú phát hành trên GitHub hoặc các commit giữa hai bản dựng git.",
     "After this run": "Sau lượt này",
     "CVEs fixed": "CVE đã vá",
     "Dashboard": "Bảng điều khiển",

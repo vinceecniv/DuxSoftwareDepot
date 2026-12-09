@@ -652,7 +652,6 @@
     "1 package": "1 pakket",
     "A quiet run: only components updated": "Rustige ronde: alleen onderdelen bijgewerkt",
     "A restart is needed": "Herstarten is nodig",
-    "After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Haal na een update-ronde op wat de projecten zelf schreven over de nieuwe versies bovenaan de ronde, waar de distributie weinig zegt: release-notes op GitHub, of de commits tussen twee git-builds.",
     "After this run": "Na deze ronde",
     "CVEs fixed": "CVE's gedicht",
     "Dashboard": "Dashboard",
@@ -887,7 +886,6 @@
     "Restart %1": "%1 herstarten",
     "Restart the shell": "Shell herstarten",
     "Restart to use the new kernel": "Herstart om de nieuwe kernel te gebruiken",
-    "running for %1": "loopt al %1",
     "security updates": "beveiligingsupdates",
     "service restart": "dienst herstart",
     "shell restarts": "shell herstart",
@@ -897,7 +895,6 @@
     "the shell restarts": "de shell herstart",
     "The shell restarts to use the new %1": "De shell herstart voor de nieuwe %1",
     "today %1": "vandaag %1",
-    "to go · %1%": "te gaan · %1%",
     "touches this system": "raakt dit systeem",
     "updated %1": "bijgewerkt %1",
     "yesterday %1": "gisteren %1",
@@ -978,5 +975,12 @@
     "Building the boot image for the new kernel…": "Opstartbestand voor de nieuwe kernel maken…",
     "Finishing system packages…": "Systeempakketten afronden…",
     "finishing": "afronden",
-    "The shell was updated and still runs its previous version.": "De shell is bijgewerkt en draait nog de vorige versie."
+    "The shell was updated and still runs its previous version.": "De shell is bijgewerkt en draait nog de vorige versie.",
+    "estimating…": "schatten…",
+    "almost done": "bijna klaar",
+    "about %1 min to go": "nog ca. %1 min",
+    "%1% done": "%1% klaar",
+    "about 1 min to go": "nog ca. 1 min",
+    "under a minute": "minder dan een minuut",
+    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Haal bij het controleren op updates op wat de projecten zelf schreven over de nieuwe versies bovenaan de lijst, waar de distributie weinig zegt: release-notes op GitHub, of de commits tussen twee git-builds."
 }

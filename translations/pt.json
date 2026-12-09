@@ -653,7 +653,6 @@
     "1 package": "1 pacote",
     "A quiet run: only components updated": "Rodada tranquila: só componentes atualizados",
     "A restart is needed": "É preciso reiniciar",
-    "After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Após uma rodada de atualização, buscar o que os próprios projetos escreveram sobre as novas versões no topo, onde a distribuição diz pouco: notas de versão no GitHub ou os commits entre duas compilações git.",
     "After this run": "Depois desta rodada",
     "CVEs fixed": "CVEs corrigidos",
     "Dashboard": "Painel",

@@ -1989,7 +1989,7 @@ FloatingWindow {
 
                                         StyledText {
                                             Layout.fillWidth: true
-                                            text: Tr.t("After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.")
+                                            text: Tr.t("When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.")
                                             font.pixelSize: Theme.fontSizeSmall
                                             color: Theme.surfaceVariantText
                                             wrapMode: Text.WordWrap

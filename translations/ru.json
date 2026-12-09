@@ -653,7 +653,6 @@
     "1 package": "1 пакет",
     "A quiet run: only components updated": "Спокойный запуск: обновлены только компоненты",
     "A restart is needed": "Нужна перезагрузка",
-    "After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "После обновления загружать то, что сами проекты написали о новых версиях в начале списка, где дистрибутив говорит мало: заметки о выпуске на GitHub или коммиты между двумя git-сборками.",
     "After this run": "После этого запуска",
     "CVEs fixed": "исправлено CVE",
     "Dashboard": "Панель",

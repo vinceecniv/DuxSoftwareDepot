@@ -2191,7 +2191,7 @@ PluginComponent {
         if (!replay)
             steps.push(["after", "latest"]);
         if (root.fetchReleaseNotes)
-            steps.push(["notes", "latest"]);
+            steps.push(["notes", "latest", "cached"]);
         _editionSteps = steps;
         _nextEditionStep();
     }
@@ -2213,7 +2213,7 @@ PluginComponent {
         _editionReplay = false;
         const steps = [["resume"], ["after", "latest"]];
         if (root.fetchReleaseNotes)
-            steps.push(["notes", "latest"]);
+            steps.push(["notes", "latest", "cached"]);
         _editionSteps = steps;
         _nextEditionStep();
     }
@@ -2229,7 +2229,7 @@ PluginComponent {
         _editionSteps = _editionSteps.slice(1);
         editionBusy = true;
         editionProcess._writeInput = step[0] === "build" || step[0] === "resume";
-        editionProcess._step = step[0] + " " + (step[1] || "");
+        editionProcess._step = step.length > 1 ? step.join(" ") : step[0] + " ";
         editionProcess.environment = _editionReplay ? ({
                 "DSD_DATA_DIR": Quickshell.env("HOME") + "/.cache/dankSoftwareDepot/replay"
             }) : ({});
@@ -2291,13 +2291,13 @@ PluginComponent {
                     // The checks and notes after a resume are for that
                     // edition by its date, not for whatever is newest
                     if (ed && ed.stories && editionProcess._step.trim() === "resume")
-                        root._editionSteps = root._editionSteps.map(st => st[1] === "latest" ? [st[0], String(ed.ts)] : st);
+                        root._editionSteps = root._editionSteps.map(st => st[1] === "latest" ? [st[0], String(ed.ts)].concat(st.slice(2)) : st);
                     // The newest run, built from the log because it left no
                     // edition: the checks and notes a run gets are still owed
                     if (ed && ed.stories && editionProcess._step === "show latest" && ed.after === null && !ed.replay && root._editionSteps.length === 0) {
                         const steps = [["after", String(ed.ts)]];
                         if (root.fetchReleaseNotes)
-                            steps.push(["notes", String(ed.ts)]);
+                            steps.push(["notes", String(ed.ts), "cached"]);
                         root._editionSteps = steps;
                     }
                 } catch (e) {
@@ -2312,7 +2312,8 @@ PluginComponent {
             }
         }
         onStarted: {
-            if (editionProcess._step.startsWith("notes"))
+            // From the cache only, after a run: nothing to show going on
+            if (editionProcess._step.startsWith("notes") && !editionProcess._step.endsWith(" cached"))
                 root._notesStart("latest");
             if (editionProcess._writeInput)
                 editionProcess.write(root._editionInput + "\n");

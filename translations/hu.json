@@ -653,7 +653,6 @@
     "1 package": "1 csomag",
     "A quiet run: only components updated": "Csendes futás: csak összetevők frissültek",
     "A restart is needed": "Újraindítás szükséges",
-    "After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Frissítési futás után letölti, mit írtak maguk a projektek a futás élén álló új verziókról, ahol a disztribúció keveset mond: kiadási jegyzetek a GitHubon vagy a commitok két git build között.",
     "After this run": "A futás után",
     "CVEs fixed": "javított CVE",
     "Dashboard": "Irányítópult",

@@ -653,7 +653,6 @@
     "1 package": "패키지 1개",
     "A quiet run: only components updated": "조용한 회차: 구성 요소만 업데이트됨",
     "A restart is needed": "재시작이 필요합니다",
-    "After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "업데이트 후, 배포판 설명이 부족한 상위 새 버전에 대해 프로젝트가 직접 쓴 내용을 가져옵니다: GitHub의 릴리스 노트 또는 두 git 빌드 사이의 커밋.",
     "After this run": "이번 회차 이후",
     "CVEs fixed": "수정된 CVE",
     "Dashboard": "대시보드",

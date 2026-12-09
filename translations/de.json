@@ -653,7 +653,6 @@
     "1 package": "1 Paket",
     "A quiet run: only components updated": "Ruhiger Durchlauf: nur Komponenten aktualisiert",
     "A restart is needed": "Ein Neustart ist nötig",
-    "After an update run, fetch what the projects themselves wrote about the new versions at the top of the run, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Nach einem Update-Durchlauf abrufen, was die Projekte selbst über die neuen Versionen oben im Durchlauf geschrieben haben, wo die Distribution wenig sagt: Release-Notes auf GitHub oder die Commits zwischen zwei Git-Builds.",
     "After this run": "Nach diesem Durchlauf",
     "CVEs fixed": "CVEs behoben",
     "Dashboard": "Dashboard",

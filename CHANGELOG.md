@@ -21,7 +21,10 @@ in-app when the plugin offers its own update.
   The notes are the ones their authors wrote, shown as written. Where the
   distribution says little ("Rebasing OpenSSH to 10.6p1"), the release notes
   the project published on GitHub, or the commits between two git builds,
-  are fetched after the run; *Release notes from the projects* in the
+  are fetched while checking for updates, before the run; after it only
+  what that fetched is kept, without asking the projects again (which
+  showed as a second round of fetching once the run was done);
+  *Release notes from the projects* in the
   settings switches that off. Each run is kept as an edition, and the log
   tab shows them all as a chart to search through, runs from before
   included.
@@ -143,6 +146,17 @@ in-app when the plugin offers its own update.
   finished while its old version is removed, and while the pass is
   verified. A recording keeps the shell pass's verification apart from
   the system pass's, which it used to overwrite.
+  While a run goes the circle shows the time it has taken, counting up
+  like a clock, with a rough estimate of what is left below it in whole
+  minutes ("about 4 min to go", "under a minute", "almost done"), redone
+  every few seconds rather than a countdown that jumps around. The
+  circle fills with the same spring as the tiles, without jolts. The
+  throughput line no longer counts what flatpak already had as
+  downloaded (a runtime "fetched" 386 MB in a moment while 18 KB came
+  in): it counts the bytes flatpak reports as transferred. It is sampled
+  by the run's clock, so a moment the shell was busy no longer shows as
+  a speed several times the real one, and only whole seconds are drawn,
+  which took away the stroke that kept appearing at its right edge.
   The projects' own notes (release notes, the commits between two git
   builds) are fetched for what is ready to install too, and shown in full
   for what matters most. A kernel update and new firmware each get a card

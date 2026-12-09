@@ -3,196 +3,80 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
-## Unreleased
+## 2.3.0 — 2026-12-09
 
-- **The run dashboard.** An update run is shown as an instrument panel,
-  live while it runs and kept afterwards:
-  - the throughput in real bytes, and a timeline of when each package
-    downloaded and installed;
-  - the security advisories, closing as their packages land;
-  - what is new, ordered by what matters on this machine: a security fix, a
-    service that runs here, the desktop itself, an app you open often from
-    the launcher, a bigger version — and a git build that came along twice
-    before is routine, not news;
-  - what is left to do afterwards: whether a restart is needed, which
-    services already run the new version, which apps still run the one
-    they were started with, and which updated apps you never open.
+**A completely new update dashboard.** Until now the Updates tab was
+essentially a list: what is waiting, and a progress bar while it installs.
+2.3 replaces it with a dashboard built to try a next-generation update
+experience, one that tells you in words what an update means for your
+machine before, during and after it runs. It is a first take: feedback is
+very welcome (open an issue), and this may well not be where it ends up.
+The aim stays the same: the most pleasant, useful and helpful way to
+install updates, and this is the next step towards it. *Update dashboard*
+in the settings switches back to the list as it was.
 
-  The notes are the ones their authors wrote, shown as written. Where the
-  distribution says little ("Rebasing OpenSSH to 10.6p1"), the release notes
-  the project published on GitHub, or the commits between two git builds,
-  are fetched while checking for updates, before the run; after it only
-  what that fetched is kept, without asking the projects again (which
-  showed as a second round of fetching once the run was done);
-  *Release notes from the projects* in the
-  settings switches that off. Each run is kept as an edition, and the log
-  tab shows them all as a chart to search through, runs from before
-  included.
+Thank you to everyone who starred the plugin, on GitHub and in the plugin
+registry: it has become a popular plugin in the meantime, and that is
+what keeps this going.
 
-  The dashboard is what the Updates tab opens on, in three states on one
-  layout: at rest, the last run with what the overview showed (the
-  system, installed software, held packages, automatic updates, space to
-  reclaim); with updates found, what is ready to install, what it fixes
-  and what it weighs; and the run as it goes. *In short* tells each in
-  words: one sentence for the whole, then the stories that matter, each
-  with what it means on this machine and what its authors wrote. The
-  circle starts a check at rest and the run when updates are ready, and
-  shows a check's progress; it breathes while updates wait, and the
-  figures beside it fill while a run goes. Before a run they carry what
-  the package manager will really download, the room on disk and how long
-  runs here usually take, and *To download* gives each project's share of
-  that download; the strip beside Update All, which stays at the bottom,
-  is not needed there. "What is new", there when there are more updates than
-  *In short* lifts out, lists every project, folding the ones it already
-  tells, and sorts by relevance, security, size, newest
-  or name; a line of notes that points somewhere (a pull request, a CVE,
-  a commit) opens it.
-  The cards come in one after another, top to bottom, when the dashboard
-  opens, changes state or gets other updates; notes that arrive later say
-  they are loading and grow their card smoothly instead of making it jump.
-  The dashboard shows now; the log keeps every run. A run picked there
-  opens in the dashboard as it was, with *Back to now* to return. What
-  the last run left to do and still waits (a restart of the computer, an
-  app still on its old version) stays under *After this run* once new
-  updates are ready, apart from what those updates will ask and with its
-  own button: restart the computer, or the app. With updates waiting the circle splits on hover: the
-  left half starts them, the right half checks again.
-  Just after a run it shows that run, with what the engine measured,
-  until the run's own edition is built, instead of the run before it for
-  a moment.
-  Before installing, a system update's notes are what the distribution
-  wrote when it pushed that version (its updateinfo), since the package's
-  own changelog is not on the machine yet; Firefox and Thunderbird link
-  their release notes. Severities have four colours and signs, critical
-  the reddest; the security card scrolls after five, and *To download*
-  shows as many projects as the column beside it leaves room for. At rest
-  and after a run, *After this run* moves under the system or the timeline
-  when that column is the shorter one, and security grows beside it.
-  AppImages, snaps, Homebrew formulae, DMS plugins and firmware that are
-  ready to install are projects on the dashboard too, as they always were
-  in the count, and their sizes are in the download total. In the seconds
-  between a check that finds updates and their reading, the dashboard
-  says it is reading them instead of showing the last run as if it were
-  what waits. The notes fetched before are there at once, from the cache,
-  and stay on screen while the reading is rebuilt as the advisories and
-  sizes come in. A run that updates the shell no longer leaves two
-  editions behind, one without its checks: the copy the window made from
-  the log is replaced, and the checks and notes go to the edition they
-  are for. A run opened in the log has *View in the dashboard*, as a
-  bar of the chart above it does.
-  The kernel's notes are on its own card only, not again in *In short*;
-  a combined update's rules and its sentence repeated for every version
-  it bundles are left out. The advisories are read again when the list
-  changes while they are being read, so none goes missing after a start.
-  What is still being worked out is said in the band, with a bar: the
-  reading of the updates, the projects' release notes one by one (which
-  project, how many of how many), the write-up and the checks after a run.
-  The projects are asked for their notes at the same time instead of one
-  after another, so the wait is about as long as the slowest of them; each
-  project's notes appear as they arrive rather than all at the end, and a
-  card says whether its notes are being fetched or not asked for yet. After a reboot, the last run's checks are made again, so a
-  restart, a service or a program it said was still on the old version
-  no longer stays listed.
-  The phases in the band say how long each has been going while the run
-  goes, and a new phase has room for its name at once instead of growing
-  out of a sliver. The strip for what is still being fetched keeps its
-  place, so the band no longer jumps when it comes and goes. *After this
-  run* says an app was never opened only of what the launcher lists: a
-  Flatpak runtime, driver, codec extension or SDK is not one.
-  A system pass that comes up with nothing to do, for packages the list
-  said had updates, now says so on their rows: the repositories it read
-  offered no newer build, which is what a mirror that has not caught up
-  looks like. The details panel lists what was installed and what each
-  repository offered. It used to say "not updated — try again" and
-  nothing else.
-  When a check finds nothing to install while packages the last run could
-  not update are still on their old version, the band says so, names
-  them, and offers to check again: the check read a mirror that has not
-  caught up.
-  The ring in the band is the shell's own, drawn as the battery popout
-  draws it: a thin track, the fill apart from it, and a fill that waves
-  while a run or a check is under way. Shells before Dux Shell 2.1 lack
-  that ring; there the plugin draws its own simpler one, with a comet
-  circling it while busy, and switches by itself once the shell has
-  it. Motion follows the shell's
-  *reduce motion* again: the setting it was read from is gone in Dux
-  Shell 2, which had left every busy animation in the plugin standing
-  still.
-  Every update of a run is now a small tile in one grid, where *In short*
-  was: its icon, its name, the version it goes to (and before a run its
-  download size), and what it is about as symbols — a shield in the
-  colour of its severity, the kernel, the desktop, a service that runs
-  here, a favourite, an app used often, a major version, a routine build —
-  with a legend of the ones on screen. During a run each tile fills as its
-  packages download and install, and is ticked or marked failed. A moment
-  on a tile shows its story card; pressing it opens all of it: the whole
-  sentence, size, packages, when it downloaded and installed, every note,
-  and the links. *To download* and *What is new* are gone: the grid holds
-  both, and so is the timeline per story. Security and *After this run*
-  sit side by side wherever the left column has nothing of its own, one
-  above the other in a narrow window. The kernel card stays after the
-  run, and the firmware card shows the run's own firmware while it goes
-  and after it.
-  A tile's fill follows the work like a damped spring, frame by frame, so
-  it grows smoothly between progress reports and through big steps, and
-  its edge fades in by the sub-pixel instead of jumping a pixel. The
-  counter beside the ring counts what the tiles show (downloaded while
-  downloading, installed while installing) instead of staying at 0 until
-  the pass is verified; vulnerabilities closed count the ones named in
-  notes too; figures count up to a new value. The page no longer comes
-  in anew at every state of one run, and the tiles keep their order
-  across its readings. A short phase (the transaction check, now named)
-  keeps its place in the phase bar. A package rpm has finished stays
-  finished while its old version is removed, and while the pass is
-  verified. A recording keeps the shell pass's verification apart from
-  the system pass's, which it used to overwrite.
-  While a run goes the circle shows the time it has taken, counting up
-  like a clock, with a rough estimate of what is left below it in whole
-  minutes ("about 4 min to go", "under a minute", "almost done"), redone
-  every few seconds rather than a countdown that jumps around. The
-  circle fills with the same spring as the tiles, without jolts. The
-  throughput line no longer counts what flatpak already had as
-  downloaded (a runtime "fetched" 386 MB in a moment while 18 KB came
-  in): it counts the bytes flatpak reports as transferred. It is sampled
-  by the run's clock, so a moment the shell was busy no longer shows as
-  a speed several times the real one, and only whole seconds are drawn,
-  which took away the stroke that kept appearing at its right edge.
-  The projects' own notes (release notes, the commits between two git
-  builds) are fetched for what is ready to install too, and shown in full
-  for what matters most. A kernel update and new firmware each get a card
-  of their own. Projects can be marked as favourites, the shell and the
-  compositor from the start: they rank higher and carry a star, in the
-  dashboard and in the list. What the forge answered is kept (commits for
-  good, releases for a day), and a rate limit is waited out instead of
-  asked into; with the `gh` tool logged in, its login lifts GitHub's limit
-  from 60 requests an hour to 5000. The Dux icon ships with the plugin,
-  for the shell and for Dux's projects that have no icon of their own, and
-  so do niri's (CC BY-SA 4.0, tinted like any icon) and Hyprland's (its
-  trademark, shown unaltered); assets/icons/projects/README.md says whose
-  they are.
+What it does:
 
-  After a design review the band at the top says what an update does
-  rather than how many there are: security, what it touches on this
-  system, what follows (a restart, logging in again, the shell restarting:
-  foreseen before the run, checked after it) and its size and time; the
-  circle is the action, with Update all below as always. "In short"
-  tells each story the same way, routine commits folded away; an app
-  still on its old version can be restarted from its card; the relevance
-  chart and empty cards are gone, and the throughput is a line in its
-  figure. Two more review rounds
-  made the line beside the circle a judgement ("Nothing urgent.",
-  "Finished without errors.") rather than the figures again, gave every
-  state one order and one word for vulnerabilities, and foresee "no
-  restart of the computer needed" too. The list is a press away.
-  *Update dashboard* in the settings switches back to the list and
-  overview as they were.
+- **It says in plain words whether it is urgent.** The band at the top
+  gives a judgement ("Nothing urgent.", "Finished without errors.")
+  instead of only counting packages: how many vulnerabilities the updates
+  close, what they touch on this system (the kernel, the desktop, the
+  shell), and what follows. A restart, logging in again or the shell
+  restarting is foreseen before the run and checked after it.
+- **One sentence on what is in it**, e.g. "125 packages in 44 projects.
+  Among them: 1 security update that closes 3 vulnerabilities, a new
+  kernel, 1 for your desktop, 4 apps you use, 1 major version." Packages
+  are grouped into the projects they belong to.
+- **Every update a tile.** Each project is a small tile with its icon,
+  the version it goes to and its download size, and symbols for what it
+  is about: security (in the colour of its severity), the kernel, the
+  desktop, a service that runs here, a favourite, an app you use often, a
+  major version, a routine build. Hover over a tile for its story, or
+  click it for everything: what changed, size, packages, when it
+  downloaded and installed, the release notes and links. The tiles sort
+  by relevance, security, size or name.
+- **Live while it runs.** The tiles fill smoothly as their packages
+  download and install, and get a tick, or a mark when they fail. The
+  ring shows the time taken, counting up like a clock, with a rough
+  estimate of what is left below it. The counters for downloaded,
+  installed and vulnerabilities closed count up as it goes. The phase bar
+  shows download, transaction check, installation, finishing and the
+  Flatpak pass, each with its time.
+- **A download graph.** The real download speed, live, with the total and
+  the peak; for Flatpak, the bytes really transferred, not what it
+  already had.
+- **It knows the apps you use.** From the launcher's history it knows
+  which apps you open often and ranks their updates higher. After a run
+  it names updated apps that still run their old version, with a button
+  to restart them, and the ones you never open.
+- **Favourites.** Mark a project as a favourite (the shell and the
+  compositor are from the start): it ranks higher and carries a star, in
+  the dashboard and in the list.
+- **Kernel and firmware cards.** A kernel update gets a card of its own
+  with what kind of release it is and its changelog. Firmware updates get
+  one too, both while they wait and for what a run installed.
+- **The vulnerabilities it fixes.** The security card lists the
+  advisories and CVEs the updates close, coloured by severity, and closes
+  them one by one as their packages land.
+- **Release notes that say something.** Where the distribution's own
+  notes are thin ("Rebasing OpenSSH to 10.6p1"), the dashboard looks
+  further: the release notes the project published on GitHub, or the
+  commits between two git builds. They are fetched while checking for
+  updates, all projects at once. With the `gh` tool logged in, GitHub
+  allows 5000 requests an hour instead of 60. *Release notes from the
+  projects* in the settings switches this off.
+- **After this run.** Whether the computer needs a restart, which
+  services already run the new version, and which apps still run the old
+  one.
+- **Every run is kept.** The log shows all runs as a chart to search
+  through; pick one to open it in the dashboard as it was, and *Back to
+  now* returns.
 
-  The charts move at the display's frame rate: bars grow, the time axis
-  slides and the throughput line, measured four times a second and drawn
-  as a curve, advances smoothly. Colours follow the theme's accent, and
-  app icons are tinted like everywhere else when that is switched on. A run that updates the shell itself, which reloads it before
-  the run ends, still gets its edition, with the measurements taken until
-  then; the newest run without one is built from the log when it is shown.
+Also in this release:
 
 - **A run that updates the shell restarts it.** dms now carries its QML
   inside its binary and runs it from a read-only copy, so an update no
@@ -208,6 +92,16 @@ in-app when the plugin offers its own update.
   moving, which looked like a run waiting on its last packages. The
   band now says "Building the boot image for the new kernel…" or
   "Finishing system packages…", and the phase bar has a *finishing* part.
+- **Arch: a failed download no longer breaks pacman afterwards** (#54).
+  A run as root downloads into pacman's cache directly, and a download
+  that failed (a mirror answering with an error page) left its `.part`
+  file there. As large as the package, it made pacman skip the download
+  and every later `pacman -Syu` fail with "could not find or read
+  package" until it was removed by hand. A failed transaction now
+  removes the partial files of its packages, and one as large as the
+  package, which cannot be a download to resume, goes before a
+  transaction starts. Thanks to @namchinbayar for the precise report.
+  Tested against a stand-in for pyalpm, not on a real Arch system.
 
 ## 2.2.0 — 2026-11-24
 

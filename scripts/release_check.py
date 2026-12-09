@@ -104,7 +104,28 @@ def main(argv):
         print("%d of %d checks failed: %s" % (len(failed), len(steps) + 1, ", ".join(failed)))
         return 1
     print("all %d checks passed" % (len(steps) + 1))
+    _remember(root, tag)
     return 0
+
+
+def _remember(root, tag):
+    """Tell the pre-push hook this commit passed, when the tree is the
+    commit: run before tagging, the push itself then waits for nothing."""
+    try:
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=root,
+                               capture_output=True, text=True, check=True).stdout.strip()
+        if dirty:
+            return
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True,
+                                text=True, check=True).stdout.strip()
+        gitdir = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=root, capture_output=True,
+                                text=True, check=True).stdout.strip()
+        with open(os.path.join(root, gitdir, "release-checked"), "a") as fh:
+            fh.write("%s %s\n" % (commit, tag or ""))
+            if tag:
+                fh.write("%s \n" % commit)
+    except (OSError, subprocess.CalledProcessError):
+        pass
 
 
 if __name__ == "__main__":

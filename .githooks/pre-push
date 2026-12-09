@@ -7,6 +7,12 @@
 
 zero=0000000000000000000000000000000000000000
 status=0
+# Commits that passed, so main and a tag on the same commit, or a push
+# tried again, are checked once: the push waits on its connection meanwhile.
+# Run `python3 scripts/release_check.py --tag vX.Y.Z` before tagging and the
+# push itself has nothing left to do.
+passed="$(git rev-parse --git-dir)/release-checked"
+touch "$passed"
 while read -r local_ref local_sha remote_ref remote_sha; do
     [ "$local_sha" = "$zero" ] && continue   # a deletion
     tag=""
@@ -16,6 +22,22 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         *) continue ;;
     esac
     commit=$(git rev-parse "$local_sha^{commit}") || exit 1
+    if grep -qx "$commit $tag" "$passed"; then
+        echo "pre-push: $remote_ref ($(git log -1 --format=%h "$commit")) already checked" >&2
+        continue
+    fi
+    # The commit passed already: for a tag only the version is left to check
+    if [ -n "$tag" ] && grep -q "^$commit " "$passed"; then
+        version=$(git show "$commit:plugin.json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+        if [ "$tag" = "v$version" ]; then
+            echo "pre-push: $remote_ref names $version, the commit passed already" >&2
+            echo "$commit $tag" >> "$passed"
+        else
+            echo "pre-push: tag $tag does not name plugin.json's version $version" >&2
+            status=1
+        fi
+        continue
+    fi
     dir=$(mktemp -d) || exit 1
     git worktree add --quiet --detach "$dir" "$commit" >/dev/null 2>&1 || { rm -rf "$dir"; echo "pre-push: could not check out $commit" >&2; exit 1; }
     echo "pre-push: checking $remote_ref ($(git log -1 --format=%h "$commit"))…" >&2
@@ -24,9 +46,14 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     script="$dir/scripts/release_check.py"
     [ -f "$script" ] || script="$(git rev-parse --show-toplevel)/scripts/release_check.py"
     if [ -n "$tag" ]; then
-        python3 "$script" --root "$dir" --tag "$tag" >&2 || status=1
+        python3 "$script" --root "$dir" --tag "$tag" >&2 && ok=1 || ok=0
     else
-        python3 "$script" --root "$dir" >&2 || status=1
+        python3 "$script" --root "$dir" >&2 && ok=1 || ok=0
+    fi
+    if [ "$ok" = 1 ]; then
+        echo "$commit $tag" >> "$passed"
+    else
+        status=1
     fi
     git worktree remove --force "$dir" >/dev/null 2>&1
     rm -rf "$dir"

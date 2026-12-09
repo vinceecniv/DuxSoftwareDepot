@@ -109,6 +109,10 @@ names it). `.githooks/pre-push` runs it on the commit being pushed whenever
 2.3.0 was tagged with 209 strings missing from fourteen catalogs, and CI only
 said so once the release was public. Enable it once per clone with
 `git config core.hooksPath .githooks`; `git push --no-verify` overrides it.
+The push waits on its connection to GitHub while the hook runs, so run
+`python3 scripts/release_check.py --tag vX.Y.Z` on the release commit
+before tagging: a commit that passed is remembered (in
+`.git/release-checked`), and the push then checks only the tag's version.
 On a feature branch only `nl.json` needs the new strings while they still
 change; the other fourteen are filled in before the branch reaches `main`.
 

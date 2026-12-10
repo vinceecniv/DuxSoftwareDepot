@@ -9,6 +9,9 @@ in-app when the plugin offers its own update.
   "Update all" pressed in the bar's popout, the polkit prompt came up
   behind it, out of reach. The popout now closes when the prompt opens;
   the update goes on, in the bar and in the window (#57).
+- **The support links are back.** "Upvote plugin in Directory", "Star on
+  GitHub" and "Built with Vito" stood at the foot of the old overview; the
+  new dashboard shows them again at rest.
 
 ## 2.3.2 — 2026-12-10
 

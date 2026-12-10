@@ -22,6 +22,17 @@ import qs.Widgets
 Item {
     id: dash
 
+    // The sentences and symbols of a story, shared with the bar popout
+    StoryFacts {
+        id: facts
+        engine: dash.engine
+        widgetRoot: dash.widgetRoot
+        pending: dash.pending
+        preparing: dash.preparing
+        live: dash.live
+        settling: dash.settling
+    }
+
     property var engine: null
     property var widgetRoot: null
     // The window: the overview's facts (restSystemRows and the rest), the
@@ -143,46 +154,9 @@ Item {
     // The edition's stories, with the user's favourites marked and lifted:
     // a favourite counts as much as an app opened every day
     readonly property var favorites: widgetRoot && widgetRoot.favorites ? widgetRoot.favorites : []
-    readonly property var stories: {
-        const list = edition && edition.stories ? edition.stories : [];
-        const favs = favorites;
-        if (!favs.length && !list.length)
-            return list;
-        const out = list.map(st => {
-            if (favs.indexOf(st.id) === -1)
-                return st;
-            return Object.assign({}, st, {
-                fav: true
-            });
-        });
-        // One order for every state of the same run: security first (by
-        // severity, then by CVEs), then what touches this system (a running
-        // service, the kernel, the desktop), then what you use; a favourite
-        // goes first within its group; the edition's rank settles the rest
-        const tier = st => {
-            const f = st.facts || ({});
-            if (cvesOf(st) >= 0)
-                return 3;
-            if ((f.services || []).length > 0 || f.role === "kernel" || f.role === "desktop")
-                return 2;
-            return (f.uses || 0) > 0 ? 1 : 0;
-        };
-        const sev = st => ({ critical: 4, important: 3, high: 3, moderate: 2, medium: 2, low: 1 })[(((st.facts || {}).advisory) || {}).severity] || 0;
-        return out.sort((a, b) => tier(b) - tier(a) || (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || sev(b) - sev(a) || Math.max(0, cvesOf(b)) - Math.max(0, cvesOf(a)) || (b.rank || 0) - (a.rank || 0));
-    }
-    // A story's picture: its own icon, the shell's logo for the shell, or
-    // a symbol for its kind when it has none (niri ships no icon)
+    readonly property var stories: facts.sortStories(edition && edition.stories ? edition.stories : [], favorites)
     function iconFor(st) {
-        if (!st)
-            return "";
-        const icon = st.icon || "";
-        if (icon)
-            return icon.indexOf("/") === 0 ? "file://" + icon : Quickshell.iconPath(icon, true);
-        // The shell, Dux's own projects, and the projects whose icons the
-        // plugin carries
-        const m = /^system\/(.+)$/.exec(st.id || "");
-        const own = m && widgetRoot && typeof widgetRoot.projectIcon === "function" ? widgetRoot.projectIcon(m[1]) : "";
-        return own ? "file://" + own : "";
+        return facts.iconFor(st);
     }
     // A list inside the page scrolls to its own edge; past that the page
     // moves on, the way a page within a page is expected to behave. Without
@@ -253,8 +227,7 @@ Item {
         return d > 0 ? view.contentY <= view.originY + 0.5 : view.contentY >= maxY - 0.5;
     }
     function tintable(st) {
-        const m = /^system\/(.+)$/.exec((st && st.id) || "");
-        return !m || !widgetRoot || typeof widgetRoot.iconTintable !== "function" || widgetRoot.iconTintable(m[1]);
+        return facts.tintable(st);
     }
     function symbolFor(st) {
         const f = (st && st.facts) || ({});
@@ -496,55 +469,11 @@ Item {
     }
 
     // ── Tiles ──
-    // How far a story is, 0 to 1: its packages' share of the work, each
-    // weighed alike. The engine puts a download at 0.7 of a package.
     function storyFill(st) {
-        if (!st || pending || preparing)
-            return 0;
-        if (!live && !settling)
-            return 1;
-        const states = engine.itemStates || ({});
-        const keys = st.id.indexOf("system/") === 0 ? (st.packages || []).map(n => "system/" + n) : [st.id];
-        let sum = 0, n = 0;
-        for (const k of keys) {
-            const s = states[k];
-            if (!s)
-                continue;
-            n++;
-            sum += s.status === "done" || s.status === "confirming" || s.status === "error" ? 1 : Math.max(0, Math.min(1, s.fraction || 0));
-        }
-        return n ? sum / n : 0;
+        return facts.storyFill(st);
     }
-    // What a story is about, as symbols: each {key, icon, color, label}.
-    // The same facts as its labels (chipsOf), in the same order.
     function marks(st) {
-        if (!st)
-            return [];
-        const f = st.facts || ({});
-        const out = [];
-        if (cvesOf(st) >= 0) {
-            const sev = f.advisory ? f.advisory.severity || "" : "";
-            const n = cvesOf(st);
-            out.push({ key: "security", icon: "shield", color: sev ? severityColor(sev) : Ui.failColor, label: Tr.t("security") + (sev ? " · " + severityLabel(sev) : "") + (n > 0 ? " · " + (n === 1 ? Tr.t("1 CVE") : Tr.t("%1 CVEs").arg(n)) : "") });
-        }
-        if (f.role === "kernel")
-            out.push({ key: "kernel", icon: "memory", color: Theme.tertiary, label: Tr.t("kernel") });
-        else if (f.role === "desktop")
-            out.push({ key: "desktop", icon: "space_dashboard", color: Theme.tertiary, label: Tr.t("your desktop") });
-        if ((f.services || []).length)
-            out.push({ key: "service", icon: "settings_suggest", color: Theme.tertiary, label: f.services.map(u => Tr.t("%1 is running").arg(u.replace(/\.service$/, ""))).join(", ") });
-        if (st.fav)
-            out.push({ key: "favorite", icon: "star", color: Theme.primary, label: Tr.t("favorite") });
-        const use = usage(f);
-        if (use === "daily" || use === "often")
-            out.push({ key: "popular", icon: "local_fire_department", color: Theme.primary, label: usageWord(f) });
-        else if (use !== "")
-            out.push({ key: "used", icon: "person", color: Theme.surfaceVariantText, label: usageWord(f) });
-        if (f.jump === "major")
-            out.push({ key: "major", icon: "new_releases", color: Theme.secondary, label: Tr.t("major version") });
-        if (st.routine)
-            out.push({ key: "routine", icon: "autorenew", color: Theme.surfaceVariantText, label: Tr.t("updated often") });
-        return out;
+        return facts.marks(st);
     }
     // The symbols in use on the tiles, each once, with what it means
     readonly property var markLegend: {
@@ -581,51 +510,15 @@ Item {
             widgetRoot.toggleFavorite(id);
     }
 
-    // How much an app is used, in words rather than a count: the launcher's
-    // count is a sample, not a measurement
     function usage(f) {
-        const uses = f.uses || 0;
-        if (uses <= 0)
-            return "";
-        const ago = f.lastUsed > 0 ? Date.now() / 1000 - f.lastUsed : 1e9;
-        const often = uses >= 10;
-        if (often && ago < 36 * 3600)
-            return "daily";
-        if (often && ago < 7 * 86400)
-            return "often";
-        if (ago < 7 * 86400)
-            return "week";
-        if (often)
-            return "before";
-        return "sometimes";
+        return facts.usage(f);
     }
     function usageWord(f) {
-        switch (usage(f)) {
-        case "daily":
-            return Tr.t("in daily use");
-        case "often":
-            return Tr.t("in regular use");
-        case "week":
-            return Tr.t("used this week");
-        case "before":
-            return Tr.t("used regularly before");
-        case "sometimes":
-            return Tr.t("in use");
-        }
-        return "";
+        return facts.usageWord(f);
     }
 
-    // A version as it reads: without epoch, distribution tag or release,
-    // and a git snapshot as its commit count ("git 5861"). The full string
-    // is in the tooltip.
     function displayVersion(v) {
-        let t = shortVer(v).replace(/-\d+(\.\d+)*$/, "");
-        let m = /^(.*?)[.^~+_-]?git[._]?(\d+)(?![0-9a-f])/i.exec(t) || /^(.*?)[.^~+](\d+)\.git[0-9a-f]{6,}/i.exec(t);
-        if (m) {
-            const base = m[1].replace(/[.^~+_-]+$/, "");
-            return (base && !/^0(\.0)*$/.test(base) ? base + " " : "") + "git " + m[2];
-        }
-        return t;
+        return facts.displayVersion(v);
     }
     readonly property bool hasTimeline: engine !== null && engine.runTimeline !== undefined
     readonly property real elapsed: live ? clock : (settling ? (engine.runElapsed || 0) : (edition ? (edition.duration || 0) : 0))
@@ -703,36 +596,8 @@ Item {
         return spans;
     }
 
-    // "done", "active", "error" or "pending" for a story right now
     function storyState(st) {
-        if (pending)
-            return "pending";
-        if (!live && !settling)
-            return st.status === "error" ? "error" : "done";
-        const states = engine.itemStates || ({});
-        const keys = st.id.indexOf("system/") === 0 ? st.packages.map(n => "system/" + n) : [st.id];
-        let done = 0, err = 0, active = 0, n = 0;
-        for (const k of keys) {
-            const s = states[k];
-            if (!s)
-                continue;
-            n++;
-            // "confirming": installed, asked of the package database at the
-            // end of the pass; the answer can still make it an error
-            if (s.status === "done" || s.status === "confirming")
-                done++;
-            else if (s.status === "error")
-                err++;
-            else if (s.status === "active")
-                active++;
-        }
-        if (n === 0)
-            return "pending";
-        if (err === n)
-            return "error";
-        if (done + err === n)
-            return "done";
-        return active > 0 || done > 0 ? "active" : "pending";
+        return facts.storyState(st);
     }
 
     // "#rrggbb" at an alpha, as a CSS colour the canvas takes
@@ -753,7 +618,7 @@ Item {
         return engine ? engine.formatBytes(n || 0) : String(n);
     }
     function shortVer(v) {
-        return (v || "").replace(/^\d+:/, "").replace(/\.(fc|el)\d+.*$/, "");
+        return facts.shortVer(v);
     }
 
     // The facts of a story as short phrases, in the order they matter
@@ -798,63 +663,19 @@ Item {
     // their authors wrote them. Tense-free on purpose, so the same sentence
     // holds before, during and after the run.
     function cap(t) {
-        return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+        return facts.cap(t);
     }
-    // A story's CVEs, -1 when it is not about security. The advisory's, or
-    // the ones its notes name: the same count the figure at the top adds
-    // up, so the card and the figure never disagree.
     function cvesOf(st) {
-        const f = st.facts || ({});
-        const adv = f.advisory;
-        if (adv && adv.type === "security")
-            return f.cves !== undefined ? f.cves : (adv.ids || []).filter(i => i.toUpperCase().indexOf("CVE-") === 0).length;
-        if ((f.cves || 0) > 0)
-            return f.cves;
-        if ((st.noteCves || []).length > 0)
-            return st.noteCves.length;
-        return -1;
+        return facts.cvesOf(st);
     }
     function headline(st) {
-        const f = st.facts || ({});
-        const to = displayVersion(st.to);
-        if (f.failedAll && !pending && !live)
-            return Tr.t("%1 was not updated").arg(st.name);
-        const n = cvesOf(st);
-        if (n > 0)
-            return n === 1 ? Tr.t("%1 %2 closes a vulnerability").arg(st.name).arg(to) : Tr.t("%1 %2 closes %3 vulnerabilities").arg(st.name).arg(to).arg(n);
-        if (n === 0)
-            return Tr.t("Security update for %1").arg(st.name);
-        if (f.role === "kernel")
-            return Tr.t("New kernel: %1").arg(to);
-        if (f.role === "desktop" && f.commits > 0)
-            return Tr.t("New build of %1, your desktop: %2 commits").arg(st.name).arg(f.commits);
-        if (f.jump === "major")
-            return Tr.t("%1 goes to version %2").arg(st.name).arg(to);
-        // The kicker says how it is used; the headline says what it is
-        if (f.uses > 0)
-            return f.jump === "git" ? Tr.t("New build of %1").arg(st.name) : Tr.t("New version of %1: %2").arg(st.name).arg(to);
-        return st.name + " " + displayVersion(st.to);
+        return facts.headline(st);
     }
     function kicker(st) {
-        const k = _kicker(st);
-        return st.fav ? "★ " + Tr.t("Favorite") + (k ? " · " + k : "") : k;
+        return facts.kicker(st);
     }
     function _kicker(st) {
-        const f = st.facts || ({});
-        const adv = f.advisory;
-        if (adv && adv.type === "security")
-            return cap(Tr.t("security update")) + (adv.severity ? " · " + severityLabel(adv.severity) : "");
-        if (f.role === "kernel")
-            return cap(Tr.t("kernel"));
-        if (f.role === "desktop")
-            return cap(Tr.t("your desktop"));
-        if ((f.services || []).length)
-            return cap(Tr.t("%1 is running").arg(f.services[0].replace(/\.service$/, "")));
-        if (f.uses > 0)
-            return cap(usageWord(f));
-        if (f.jump === "major")
-            return cap(Tr.t("major version"));
-        return "";
+        return facts._kicker(st);
     }
     // A few sentences on what this means here
     function story(st) {
@@ -1168,28 +989,8 @@ Item {
         onTriggered: dash._updateEstimate()
     }
     readonly property string estText: estMinutes < 0 ? Tr.t("estimating…") : (estMinutes > 1 ? Tr.t("about %1 min to go").arg(estMinutes) : (engine ? engine.overallFraction || 0 : 0) < 0.9 ? Tr.t("about 1 min to go") : estSeconds > 25 ? Tr.t("under a minute") : Tr.t("almost done"))
-    // What a run will ask of the user afterwards, foreseen from the stories:
-    // a restart for a kernel, logging in again for the desktop, the shell
-    // restarting for the shell, a service restarting for a service
     function predictions() {
-        const out = [];
-        for (const st of stories) {
-            const f = st.facts || ({});
-            if (f.role === "kernel")
-                out.push({ kind: "reboot", story: st.id, text: Tr.t("Restart to use the new kernel") });
-            else if (/^system\/(dms|quickshell)$/.test(st.id))
-                out.push({ kind: "shell", story: st.id, text: Tr.t("The shell restarts to use the new %1").arg(st.name) });
-            else if (f.role === "desktop")
-                out.push({ kind: "relogin", story: st.id, text: Tr.t("Log out and back in to use the new %1").arg(st.name) });
-            for (const u of f.services || [])
-                out.push({ kind: "service", story: st.id, unit: u, text: Tr.t("%1 uses the new version once it restarts").arg(u.replace(/\.service$/, "")) });
-        }
-        // The same order in every state: the weightiest first
-        const order = { reboot: 0, relogin: 1, shell: 2, service: 3 };
-        out.sort((a, b) => order[a.kind] - order[b.kind] || a.text.localeCompare(b.text));
-        if (!out.some(x => x.kind === "reboot"))
-            out.push({ kind: "calm", text: Tr.t("No restart of the computer needed") });
-        return out;
+        return facts.predictions(stories);
     }
     // The apps the last run found on their old version, still running now
     // (looked up again: a restart or a reboot since settles them)
@@ -1372,15 +1173,7 @@ Item {
             // then is that it is still reading
             if (factsSettling)
                 return Tr.t("Reading the updates…");
-            // How urgent: the worst severity among what is ready
-            const rank = { critical: 3, important: 2, high: 2, moderate: 1, medium: 1, low: 0 };
-            let worst = -1;
-            for (const st of stories) {
-                const adv = (st.facts || {}).advisory;
-                if (cvesOf(st) >= 0)
-                    worst = Math.max(worst, adv && adv.severity in rank ? rank[adv.severity] : 0);
-            }
-            const judgement = worst >= 3 ? Tr.t("Worth installing soon: it fixes a critical vulnerability.") : (worst === 2 ? Tr.t("Worth installing soon: it fixes an important vulnerability.") : (worst >= 0 ? Tr.t("Security fixes, none urgent.") : Tr.t("Nothing urgent.")));
+            const judgement = facts.urgency(stories);
             const extra = planLine();
             return judgement + (extra ? " " + extra : "");
         }
@@ -1394,62 +1187,23 @@ Item {
         return failedTotal > 0 ? Tr.t("Finished, but not everything was installed: %1.").arg(failedNames.join(", ")) : Tr.t("Finished without errors.");
     }
     function severityLabel(sev) {
-        switch (sev) {
-        case "critical":
-            return Tr.t("critical");
-        case "important":
-        case "high":
-            return Tr.t("important");
-        case "moderate":
-        case "medium":
-            return Tr.t("moderate");
-        case "low":
-            return Tr.t("low");
-        }
-        return sev;
+        return facts.severityLabel(sev);
     }
-    // Four steps, each its own colour and sign: red for critical, between
-    // red and amber for important, amber for moderate, quiet for low
     function severityRank(sev) {
-        return ({ critical: 4, important: 3, high: 3, moderate: 2, medium: 2, low: 1 })[sev] || 0;
+        return facts.severityRank(sev);
     }
     function mixColor(a, b, t) {
-        return Qt.rgba(a.r * (1 - t) + b.r * t, a.g * (1 - t) + b.g * t, a.b * (1 - t) + b.b * t, 1);
+        return facts.mixColor(a, b, t);
     }
-    // The theme's own red, made full and clear: the one colour on the page
-    // that has to stand out, whatever the theme makes of its error tone
-    readonly property color criticalRed: Qt.hsla(Theme.error.hslHue >= 0 ? Theme.error.hslHue : 0, Math.max(0.78, Theme.error.hslSaturation), Theme.isLightMode ? 0.48 : 0.58, 1)
+    readonly property color criticalRed: facts.criticalRed
     function severityColor(sev) {
-        switch (severityRank(sev)) {
-        case 4:
-            return criticalRed;
-        case 3:
-            return mixColor(criticalRed, Theme.warning, 0.55);
-        case 2:
-            return Theme.warning;
-        case 1:
-            return Theme.surfaceVariantText;
-        }
-        return Theme.warning;
+        return facts.severityColor(sev);
     }
-    // The same, as text: deeper on a light theme, where the fill colours
-    // are too pale to read
     function severityInk(sev) {
-        const c = severityColor(sev);
-        return Theme.isLightMode ? Qt.darker(c, 1.45) : c;
+        return facts.severityInk(sev);
     }
     function severityIcon(sev) {
-        switch (severityRank(sev)) {
-        case 4:
-            return "release_alert";
-        case 3:
-            return "warning";
-        case 2:
-            return "priority_high";
-        case 1:
-            return "info";
-        }
-        return "priority_high";
+        return facts.severityIcon(sev);
     }
 
     // Chart colours, all from the theme: the accent for downloading; for

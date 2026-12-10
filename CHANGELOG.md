@@ -5,6 +5,13 @@ in-app when the plugin offers its own update.
 
 ## Unreleased
 
+- **The dashboard in the bar popout.** The popout's list makes way for the
+  dashboard, small: one sentence on what is going on and how urgent it is,
+  every update as a tile with the symbol for its kind, filling while the
+  run goes, and the story of the tile under the pointer. A click opens the
+  window on that update's detail sheet. It follows *Update dashboard* in
+  the settings; with it off, the popout keeps the list. `dms ipc call
+  dankSoftwareDepot popout` opens the popout, for a keybinding.
 - **The password prompt is no longer hidden behind the popout.** With
   "Update all" pressed in the bar's popout, the polkit prompt came up
   behind it, out of reach. The popout now closes when the prompt opens;

@@ -987,6 +987,15 @@ PluginComponent {
         }
     }
 
+    // From the popout's dashboard: the window, on a story's detail sheet
+    // ("" the dashboard itself). A window from before openRunStory just opens.
+    function openRunStory(storyId) {
+        root.closePopout();
+        updaterWindow.visible = true;
+        if (typeof updaterWindow.openRunStory === "function")
+            updaterWindow.openRunStory(storyId);
+    }
+
     // The DMS polkit prompt is an ordinary floating window, and the popout a
     // layer-shell surface above every window: with the popout open, the
     // prompt for "Update all" came up behind it, out of reach (#57). DMS
@@ -2654,6 +2663,11 @@ PluginComponent {
             updaterWindow.toggle();
         }
 
+        // The bar popout, as a click on the pill opens it (for a keybinding)
+        function popout(): void {
+            root.triggerPopout();
+        }
+
         function tab(index: int): void {
             updaterWindow.activate();
             updaterWindow.openTab(index);
@@ -3452,11 +3466,30 @@ PluginComponent {
                     }
                 }
 
+                // The run dashboard, small (PopoutDashboard.qml): by path, so
+                // a shell that updated the plugin in place and cannot find the
+                // file keeps the list below until it restarts. Off with the
+                // window's dashboard (Settings › Update dashboard).
+                Loader {
+                    id: popoutDash
+                    width: parent.width
+                    height: shown ? item.implicitHeight : 0
+                    active: root.pluginData.dashboardView !== false
+                    source: active ? Qt.resolvedUrl("PopoutDashboard.qml") : ""
+                    visible: shown
+                    readonly property bool shown: status === Loader.Ready && item !== null && item.hasContent === true
+                    onLoaded: {
+                        item.widgetRoot = root;
+                        item.engine = engine;
+                        item.openRequested.connect(id => root.openRunStory(id));
+                    }
+                }
+
                 // Progress block while running
                 StyledRect {
                     id: popoutProgress
                     width: parent.width
-                    visible: engine.phase !== "idle"
+                    visible: engine.phase !== "idle" && !popoutDash.shown
                     height: visible ? progressContent.implicitHeight + Theme.spacingM * 2 : 0
                     radius: Theme.cornerRadius
                     color: Ui.cardSurface
@@ -3509,7 +3542,7 @@ PluginComponent {
                 StyledRect {
                     id: updatesListContainer
                     width: parent.width
-                    visible: root.popoutModel.length > 0
+                    visible: root.popoutModel.length > 0 && !popoutDash.shown
                     height: Math.min(300, 34 + (root.popoutModel.length * 44) + Theme.spacingM * 2)
                     radius: Theme.cornerRadius
                     // The rows it holds are containers already; a box around
@@ -3727,7 +3760,7 @@ PluginComponent {
                     id: popoutEmptyContainer
                     width: parent.width
                     height: 240
-                    visible: root.popoutModel.length === 0
+                    visible: root.popoutModel.length === 0 && !popoutDash.shown
                     radius: Theme.cornerRadius
                     color: Theme.withAlpha(Ui.chipSurface, 0.45)
                     border.width: 0

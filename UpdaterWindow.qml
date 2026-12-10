@@ -288,6 +288,16 @@ FloatingWindow {
         openTab(0);
     }
 
+    // The dashboard with a story's detail sheet open, from the bar popout
+    function openRunStory(storyId) {
+        openRunDashboard();
+        if (storyId)
+            Qt.callLater(() => {
+                if (runDashboardLoader.item && typeof runDashboardLoader.item.select === "function")
+                    runDashboardLoader.item.select(storyId);
+            });
+    }
+
     function showInInstalled(name) {
         openTab(1);
         Qt.callLater(() => {

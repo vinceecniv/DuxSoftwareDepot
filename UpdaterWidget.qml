@@ -987,6 +987,22 @@ PluginComponent {
         }
     }
 
+    // The DMS polkit prompt is an ordinary floating window, and the popout a
+    // layer-shell surface above every window: with the popout open, the
+    // prompt for "Update all" came up behind it, out of reach (#57). DMS
+    // spares its own update popout the same way, by not showing the prompt
+    // while it is open; a plugin's popout has no such exception, so it steps
+    // aside instead. The run goes on, in the bar and in the window.
+    Connections {
+        target: PolkitService.polkitAvailable ? PolkitService.agent : null
+        ignoreUnknownSignals: true
+
+        function onAuthenticationRequestStarted() {
+            if (root.interactionActive)
+                root.closePopout();
+        }
+    }
+
     Connections {
         target: SystemUpdateService
 

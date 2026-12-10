@@ -3,6 +3,13 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## Unreleased
+
+- **The password prompt is no longer hidden behind the popout.** With
+  "Update all" pressed in the bar's popout, the polkit prompt came up
+  behind it, out of reach. The popout now closes when the prompt opens;
+  the update goes on, in the bar and in the window (#57).
+
 ## 2.3.2 — 2026-12-10
 
 - **The widget loads again on Qt 6.10.** The update log and the dashboard

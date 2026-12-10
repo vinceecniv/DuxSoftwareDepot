@@ -234,6 +234,8 @@ for name in names:
 # sudo, for --via-sudo: `-l` answers whether pacman may run without a
 # password (SUDO_ALLOWS), and pacman runs as the stub above
 FAKE_SUDO = '''#!/bin/sh
+# classic sudo, as sudo_ok.sh asks it
+[ "$1" = "-V" ] && { echo "Sudo version 1.9.17"; exit 0; }
 echo "sudo $*" >> "$PACMAN_TRACE.sudo"
 [ "$1" = "-n" ] && shift
 if [ "$1" = "-l" ]; then

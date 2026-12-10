@@ -849,12 +849,14 @@ def _targets(action, specs):
 
 
 def _sudo_allows(argv):
-    """Whether sudo would run pacman with these arguments without asking."""
+    """Whether sudo would run pacman with these arguments without asking
+    (sudo_ok.sh, which also knows sudo-rs)."""
     import subprocess
     try:
-        return subprocess.run(_sudo() + ["-l", PACMAN] + argv, stdin=subprocess.DEVNULL,
+        check = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sudo_ok.sh")
+        return subprocess.run(["/bin/sh", check, PACMAN] + argv, stdin=subprocess.DEVNULL,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                              timeout=30).returncode == 0
+                              env=dict(os.environ, DSD_SUDO=_sudo()[0]), timeout=60).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 

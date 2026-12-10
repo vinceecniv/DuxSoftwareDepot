@@ -3,6 +3,18 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## 2.3.2 — 2026-12-10
+
+- **The widget loads again on Qt 6.10.** The update log and the dashboard
+  used a word Qt 6.10 reserves as a name, so the files did not load, and
+  with them the window, the bar widget and `dms ipc call dankSoftwareDepot
+  open` (#55). A new check catches such names before a release.
+- **"Authorise with sudo" works with sudo-rs.** On Ubuntu 26.04, where sudo
+  is sudo-rs, every privileged step failed with "interactive authentication
+  is required" and never got to the polkit prompt. sudo is now only used
+  when a NOPASSWD rule covers the command; otherwise the polkit prompt
+  appears as it should (#56).
+
 ## 2.3.1 — 2026-12-09
 
 - **The new dashboard in every language.** 2.3.0 shipped the dashboard's

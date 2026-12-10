@@ -93,6 +93,9 @@ jobs:
       - name: An update in place loads without a shell restart
         run: python3 scripts/test_hot_update.py
 
+      - name: No QML identifier is a word Qt reserves
+        run: python3 scripts/test_qml_reserved.py
+
       - name: Everything else at least parses
         run: python3 -m compileall -q scripts
 

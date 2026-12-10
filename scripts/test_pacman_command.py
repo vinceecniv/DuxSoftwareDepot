@@ -29,7 +29,7 @@ check(re.search(r"if \(!useSudo\)\s*return privileged\(\[python, packageHelper, 
       "with Authorise with sudo off, a pacman transaction takes privileged() and never --via-sudo")
 check(body.index("if (!useSudo)") < body.index("--via-sudo"), "the setting is checked before --via-sudo is tried")
 shell = body[body.index('return ["sh", "-c"'):]
-shell = shell[:shell.index('"sh", python')]
+shell = shell[:shell.index('"sh", sudoCheck')]
 script = "".join(json.loads('"%s"' % p) for p in re.findall(r'"((?:[^"\\]|\\.)*)"', shell)
                  if p not in ("sh", "-c"))
 
@@ -40,7 +40,9 @@ with tempfile.TemporaryDirectory() as tmp:
     stubs = {
         # the helper: --via-sudo answers $RC, anything else succeeds
         "py": 'echo "py $*" >> "$LOG"\n[ "$2" = "--via-sudo" ] && exit "$RC"\nexit 0\n',
-        "sudo": 'case "$*" in "-n -l "*) [ "$ALLOW" = 1 ]; exit $?;; esac\necho "sudo $*" >> "$LOG"\n',
+        # -V names classic sudo; sudo_ok.sh asks it the -l questions
+        "sudo": 'case "$*" in -V) echo "Sudo version 1.9.17"; exit 0;; "-n -l "*) [ "$ALLOW" = 1 ]; exit $?;; esac\n'
+                'echo "sudo $*" >> "$LOG"\n',
         "pkexec": 'echo "pkexec $*" >> "$LOG"\n',
     }
     for name, text in stubs.items():
@@ -55,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     def route(rc, allow):
         open(log, "w").close()
-        proc = subprocess.run(["/bin/sh", "-c", script, "sh", py, "H", "upgrade", "glibc"],
+        proc = subprocess.run(["/bin/sh", "-c", script, "sh", os.path.join(HERE, "sudo_ok.sh"), py, "H", "upgrade", "glibc"],
                               capture_output=True, text=True,
                               env={"PATH": bindir, "LOG": log, "RC": str(rc), "ALLOW": allow})
         return proc.returncode, open(log).read().splitlines()

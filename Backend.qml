@@ -93,20 +93,23 @@ Item {
     // with nothing on screen. With -n it refuses instead, and the refusal is
     // something the command can act on.
     //
-    // And the fall-back is gated on a separate `sudo -n -l <the command>`, not
-    // on the exit code of the run: a transaction that failed on its own merits
-    // must never be quietly run a second time under pkexec. So the shell asks
-    // whether sudo would run this very command without a password, and hands
-    // it to pkexec when it would not — a machine with no such rule, or no sudo
-    // at all, ends up exactly where it is today. It used to ask about `true`,
-    // which a rule naming only the commands this plugin runs does not cover:
-    // such a rule ended at the polkit prompt all the same. `exec` either way,
-    // so the exit code the callers read is still pkexec's own 126/127 for a
-    // refused prompt.
+    // And the fall-back is gated on a separate question, not on the exit code
+    // of the run: a transaction that failed on its own merits must never be
+    // quietly run a second time under pkexec. So the shell asks whether sudo
+    // would run this very command without a password (scripts/sudo_ok.sh,
+    // `sudo -n -l <the command>` and, under sudo-rs, a NOPASSWD rule for it),
+    // and hands it to pkexec when it would not — a machine with no such rule,
+    // or no sudo at all, ends up exactly where it is today. It used to ask
+    // about `true`, which a rule naming only the commands this plugin runs
+    // does not cover: such a rule ended at the polkit prompt all the same.
+    // `exec` either way, so the exit code the callers read is still pkexec's
+    // own 126/127 for a refused prompt.
+    readonly property string sudoCheck: Qt.resolvedUrl("scripts/sudo_ok.sh").toString().replace("file://", "")
+
     function privileged(words) {
         if (!useSudo)
             return ["pkexec"].concat(words);
-        return ["sh", "-c", "if sudo -n -l \"$@\" >/dev/null 2>&1; then exec sudo -n \"$@\"; fi; exec pkexec \"$@\"", "sh"].concat(words);
+        return ["sh", "-c", "ok=$1; shift; if /bin/sh \"$ok\" \"$@\" >/dev/null 2>&1; then exec sudo -n \"$@\"; fi; exec pkexec \"$@\"", "sh", sudoCheck].concat(words);
     }
 
     // ── Recording a run, and playing it back ────────────────────────────────
@@ -331,11 +334,11 @@ Item {
     function _pacmanCommand(action, specs) {
         if (!useSudo)
             return privileged([python, packageHelper, action].concat(specs));
-        return ["sh", "-c", "py=$1; helper=$2; shift 2; "
+        return ["sh", "-c", "ok=$1; py=$2; helper=$3; shift 3; "
             + "\"$py\" \"$helper\" --via-sudo \"$@\"; rc=$?; [ \"$rc\" -eq 3 ] || exit \"$rc\"; "
-            + "if sudo -n -l \"$py\" \"$helper\" \"$@\" >/dev/null 2>&1; then exec sudo -n \"$py\" \"$helper\" \"$@\"; fi; "
+            + "if /bin/sh \"$ok\" \"$py\" \"$helper\" \"$@\" >/dev/null 2>&1; then exec sudo -n \"$py\" \"$helper\" \"$@\"; fi; "
             + "exec pkexec \"$py\" \"$helper\" \"$@\"",
-            "sh", python, packageHelper, action].concat(specs);
+            "sh", sudoCheck, python, packageHelper, action].concat(specs);
     }
 
     // ── pacman through sudo (pacman systems) ─────────────────────────────────
@@ -366,7 +369,7 @@ Item {
     Process {
         id: pacmanRuleStatusProcess
 
-        command: ["sh", "-c", "id -un; if command -v sudo >/dev/null 2>&1 && sudo -n -l /usr/bin/pacman --sync --noconfirm >/dev/null 2>&1; then echo yes; else echo no; fi"]
+        command: ["sh", "-c", "id -un; if command -v sudo >/dev/null 2>&1 && /bin/sh \"$1\" /usr/bin/pacman --sync --noconfirm >/dev/null 2>&1; then echo yes; else echo no; fi", "sh", backend.sudoCheck]
 
         stdout: StdioCollector {
             onStreamFinished: {

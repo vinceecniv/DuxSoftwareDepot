@@ -170,14 +170,19 @@ import re  # noqa: E402
 
 src = open(os.path.join(os.path.dirname(HERE), "Backend.qml"), encoding="utf-8").read()
 body = src[src.index("function privileged(words)"):]
-body = body[body.index('["sh", "-c", '):body.index(', "sh"]')]
+body = body[body.index('["sh", "-c", '):body.index(', "sh", sudoCheck]')]
 privileged = json.loads(re.findall(r'"((?:[^"\\]|\\.)*)"', body)[2].join('""'))
 with tempfile.TemporaryDirectory() as tmp:
     bindir = os.path.join(tmp, "bin")
     os.mkdir(bindir)
     log = os.path.join(tmp, "log")
     # This sudo lets pacman run without a password, and nothing else
-    stubs = {"sudo": 'echo "sudo $*" >> "$LOG"\necho "$PATH" > "$LOG.path"\n'
+    # -V: classic sudo, unless $SUDO_RS stands in for sudo-rs, which answers
+    # -l for every command a rule allows and needs NOPASSWD in the listing
+    stubs = {"sudo": 'case "$*" in -V) [ -n "$SUDO_RS" ] && echo "sudo-rs 0.2.13" || echo "Sudo version 1.9.17"; exit 0;;\n'
+                     '"-n -l") echo "    (root) $SUDO_RS"; exit 0;;\n'
+                     '"-n -l "*) [ -n "$SUDO_RS" ] && exit 0;; "-n true") exit 1;; esac\n'
+                     'echo "sudo $*" >> "$LOG"\necho "$PATH" > "$LOG.path"\n'
                      'case "$*" in "-n -l pacman "*|"-n pacman "*) exit 0;; *) exit 1;; esac\n',
              "pkexec": 'echo "pkexec $*" >> "$LOG"\n'}
     for name, text in stubs.items():
@@ -211,11 +216,28 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["/bin/sh", sudo_sh] + pacman_u, capture_output=True, env={"PATH": bindir, "LOG": log})
     said = open(log).read().splitlines()
     check(said == ["pkexec " + " ".join(pacman_u)], "aur_sudo.sh: without the setting, polkit and no sudo at all: %r" % said)
-    got, err = ran(["/bin/sh", "-c", privileged, "sh"] + pacman_u)
+    sudo_ok = os.path.join(HERE, "sudo_ok.sh")
+    got, err = ran(["/bin/sh", "-c", privileged, "sh", sudo_ok] + pacman_u)
     check(got == ["sudo -n " + " ".join(pacman_u)] and err == "", "privileged(): sudo for a command it allows: %r" % got)
-    got, _ = ran(["/bin/sh", "-c", privileged, "sh", "/usr/bin/python3", "/x/pacman_helper.py", "upgrade", "glibc"])
-    check(got == ["pkexec /usr/bin/python3 /x/pacman_helper.py upgrade glibc"],
+    helper_cmd = ["/usr/bin/python3", "/x/pacman_helper.py", "upgrade", "glibc"]
+    got, _ = ran(["/bin/sh", "-c", privileged, "sh", sudo_ok] + helper_cmd)
+    check(got == ["pkexec " + " ".join(helper_cmd)],
           "privileged(): pkexec for one it does not, never a failed sudo: %r" % got)
+
+    # sudo-rs (#56): `-n -l` says yes to whatever a rule allows, password or
+    # not, so only a NOPASSWD rule for the command, or for ALL, means sudo
+    rs_ask = {"SUDO_RS": "ALL"}
+    got, _ = ran(["/bin/sh", "-c", privileged, "sh", sudo_ok] + pacman_u, rs_ask)
+    check(got == ["pkexec " + " ".join(pacman_u)], "sudo-rs, a rule that asks: pkexec, never a failed sudo: %r" % got)
+    got, _ = ran(["/bin/sh", sudo_sh] + pacman_u, dict(rs_ask, **use_sudo))
+    check(got == ["pkexec " + " ".join(pacman_u)], "sudo-rs, a rule that asks: aur_sudo.sh takes polkit: %r" % got)
+    rs_pacman = {"SUDO_RS": "NOPASSWD: /usr/bin/pacman"}
+    got, _ = ran(["/bin/sh", "-c", privileged, "sh", sudo_ok] + pacman_u, rs_pacman)
+    check(got == ["sudo -n " + " ".join(pacman_u)], "sudo-rs, NOPASSWD for pacman: sudo for pacman: %r" % got)
+    got, _ = ran(["/bin/sh", "-c", privileged, "sh", sudo_ok] + helper_cmd, rs_pacman)
+    check(got == ["pkexec " + " ".join(helper_cmd)], "sudo-rs, NOPASSWD for pacman only: pkexec for the helper: %r" % got)
+    got, _ = ran(["/bin/sh", "-c", privileged, "sh", sudo_ok] + helper_cmd, {"SUDO_RS": "NOPASSWD: ALL"})
+    check(got == ["sudo -n " + " ".join(helper_cmd)], "sudo-rs, NOPASSWD: ALL: sudo for anything: %r" % got)
 
 for line in failures:
     print("FAIL: " + line)

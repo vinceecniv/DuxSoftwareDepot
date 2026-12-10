@@ -619,7 +619,7 @@ Item {
     // and a git snapshot as its commit count ("git 5861"). The full string
     // is in the tooltip.
     function displayVersion(v) {
-        let t = short(v).replace(/-\d+(\.\d+)*$/, "");
+        let t = shortVer(v).replace(/-\d+(\.\d+)*$/, "");
         let m = /^(.*?)[.^~+_-]?git[._]?(\d+)(?![0-9a-f])/i.exec(t) || /^(.*?)[.^~+](\d+)\.git[0-9a-f]{6,}/i.exec(t);
         if (m) {
             const base = m[1].replace(/[.^~+_-]+$/, "");
@@ -752,7 +752,7 @@ Item {
     function bytes(n) {
         return engine ? engine.formatBytes(n || 0) : String(n);
     }
-    function short(v) {
+    function shortVer(v) {
         return (v || "").replace(/^\d+:/, "").replace(/\.(fc|el)\d+.*$/, "");
     }
 
@@ -2528,7 +2528,7 @@ Item {
                                             spacing: 0
                                             StyledText {
                                                 Layout.fillWidth: true
-                                                text: advRow.modelData.name + " " + dash.short(advRow.modelData.to)
+                                                text: advRow.modelData.name + " " + dash.shortVer(advRow.modelData.to)
                                                 font.pixelSize: Theme.fontSizeSmall
                                                 font.weight: Font.Medium
                                                 color: Theme.surfaceText

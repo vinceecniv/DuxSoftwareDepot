@@ -49,22 +49,22 @@ Item {
 
     function editionHeadline(e) {
         const l = e.lead;
-        const short = v => (v || "").replace(/^\d+:/, "").replace(/-[^-]+$/, "").replace(/\.(fc|el)\d+.*$/, "");
+        const shortVer = v => (v || "").replace(/^\d+:/, "").replace(/-[^-]+$/, "").replace(/\.(fc|el)\d+.*$/, "");
         if (!l)
             return Tr.t("A quiet run: only components updated");
         if (l.failed > 0 && l.failed >= l.packages)
             return Tr.t("%1 could not be updated").arg(l.name);
         if (l.role === "kernel")
-            return Tr.t("New kernel %1").arg(short(l.to));
+            return Tr.t("New kernel %1").arg(shortVer(l.to));
         if (l.severity && l.cves > 0)
             return Tr.t("%1: %2 security fixes").arg(l.name).arg(l.cves);
         if (l.jump === "major")
-            return Tr.t("%1 moves to version %2").arg(l.name).arg(short(l.to));
+            return Tr.t("%1 moves to version %2").arg(l.name).arg(shortVer(l.to));
         if (l.jump === "git" && l.commits > 0)
             return l.commits === 1 ? Tr.t("%1: 1 new commit").arg(l.name) : Tr.t("%1: %2 new commits").arg(l.name).arg(l.commits);
         if (l.uses > 0)
-            return Tr.t("%1, which you open often, updated to %2").arg(l.name).arg(short(l.to));
-        return Tr.t("%1 updated to %2").arg(l.name).arg(short(l.to));
+            return Tr.t("%1, which you open often, updated to %2").arg(l.name).arg(shortVer(l.to));
+        return Tr.t("%1 updated to %2").arg(l.name).arg(shortVer(l.to));
     }
 
     // The edition of the run a log entry records, or 0: dated at the run's

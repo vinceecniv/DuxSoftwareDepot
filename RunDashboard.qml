@@ -2954,16 +2954,18 @@ Item {
                 onLoaded: item.color = Ui.cardSurface
             }
 
-            // ── Support links (at rest) ──
-            // As at the foot of the list overview: only when nothing else
-            // needs doing. Stacked where three across do not fit.
+            // ── Support links ──
+            // At the foot, as on the list overview. Stacked where three
+            // across do not fit.
             SupportChips {
                 Layout.columnSpan: grid.wide ? 2 : 1
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: Theme.spacingXS
-                visible: dash.resting
                 columns: grid.width < 520 ? 1 : chipCount
-                Component.onCompleted: if (dash.host && dash.host.githubUrl) repoUrl = dash.host.githubUrl
+                Component.onCompleted: {
+                    if (dash.host && dash.host.githubUrl)
+                        repoUrl = dash.host.githubUrl;
+                }
             }
         }
     }

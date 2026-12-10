@@ -11,7 +11,7 @@ in-app when the plugin offers its own update.
   the update goes on, in the bar and in the window (#57).
 - **The support links are back.** "Upvote plugin in Directory", "Star on
   GitHub" and "Built with Vito" stood at the foot of the old overview; the
-  new dashboard shows them again at rest.
+  new dashboard shows them again, at its foot.
 
 ## 2.3.2 — 2026-12-10
 

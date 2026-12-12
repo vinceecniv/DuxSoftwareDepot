@@ -19,6 +19,14 @@ in-app when the plugin offers its own update.
 - **The support links are back.** "Upvote plugin in Directory", "Star on
   GitHub" and "Built with Vito" stood at the foot of the old overview; the
   new dashboard shows them again, at its foot.
+- **One updater for every monitor.** With the bar on more than one
+  monitor, every copy of the widget ran its own updater: a run started on
+  one monitor did not show on the others, the window opened from there was
+  a second, empty one, and every copy sent the same notification and ran
+  the same checks. Now the first copy runs the updater and every copy shows
+  it: the same pill, popout, window and run everywhere (#58, thanks
+  @Dimariqe).
+- A desktop build with a single commit no longer says "1 commits".
 
 ## 2.3.2 — 2026-12-10
 

@@ -3,7 +3,10 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
-## Unreleased
+## 2.4.0 — 2026-12-12
+
+**The dashboard comes to the bar popout, and one updater serves every
+monitor.**
 
 - **The dashboard in the bar popout.** The popout's list makes way for the
   dashboard, small: one sentence on what is going on and how urgent it is,

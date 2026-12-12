@@ -773,6 +773,7 @@
     "You have not opened it via the launcher.": "Je hebt het niet via de launcher geopend.",
     "You opened it %1× via the launcher.": "Je opende het %1× via de launcher.",
     "New build of %1, your desktop: %2 commits": "Nieuwe build van %1, je bureaublad: %2 commits",
+    "New build of %1, your desktop: 1 commit": "Nieuwe build van %1, je bureaublad: 1 commit",
     "New kernel: %1": "Nieuwe kernel: %1",
     "One commit since the previous build.": "Eén commit sinds de vorige build.",
     "favorite": "favoriet",

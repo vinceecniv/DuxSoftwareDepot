@@ -772,6 +772,7 @@
     "You have not opened it via the launcher.": "Bạn chưa mở nó từ trình khởi chạy.",
     "You opened it %1× via the launcher.": "Bạn đã mở nó %1× từ trình khởi chạy.",
     "New build of %1, your desktop: %2 commits": "Bản dựng mới của %1, màn hình của bạn: %2 commit",
+    "New build of %1, your desktop: 1 commit": "Bản dựng mới của %1, màn hình của bạn: 1 commit",
     "New kernel: %1": "Nhân mới: %1",
     "One commit since the previous build.": "Một commit kể từ bản dựng trước.",
     "Checking the transaction…": "Đang kiểm tra giao dịch…",

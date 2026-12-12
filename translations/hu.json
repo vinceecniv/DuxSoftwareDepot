@@ -772,6 +772,7 @@
     "You have not opened it via the launcher.": "Nem nyitottad meg az indítóból.",
     "You opened it %1× via the launcher.": "%1× nyitottad meg az indítóból.",
     "New build of %1, your desktop: %2 commits": "Új build: %1, az asztalod: %2 commit",
+    "New build of %1, your desktop: 1 commit": "Új build: %1, az asztalod: 1 commit",
     "New kernel: %1": "Új kernel: %1",
     "One commit since the previous build.": "Egy commit az előző build óta.",
     "Checking the transaction…": "Tranzakció ellenőrzése…",

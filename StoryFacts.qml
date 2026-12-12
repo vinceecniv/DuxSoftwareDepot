@@ -198,7 +198,7 @@ QtObject {
         if (f.role === "kernel")
             return Tr.t("New kernel: %1").arg(to);
         if (f.role === "desktop" && f.commits > 0)
-            return Tr.t("New build of %1, your desktop: %2 commits").arg(st.name).arg(f.commits);
+            return f.commits === 1 ? Tr.t("New build of %1, your desktop: 1 commit").arg(st.name) : Tr.t("New build of %1, your desktop: %2 commits").arg(st.name).arg(f.commits);
         if (f.jump === "major")
             return Tr.t("%1 goes to version %2").arg(st.name).arg(to);
         // The kicker says how it is used; the headline says what it is

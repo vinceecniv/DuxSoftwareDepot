@@ -772,6 +772,7 @@
     "You have not opened it via the launcher.": "Du har inte öppnat det via startprogrammet.",
     "You opened it %1× via the launcher.": "Du har öppnat det %1× via startprogrammet.",
     "New build of %1, your desktop: %2 commits": "Nytt bygge av %1, ditt skrivbord: %2 incheckningar",
+    "New build of %1, your desktop: 1 commit": "Nytt bygge av %1, ditt skrivbord: 1 incheckning",
     "New kernel: %1": "Ny kärna: %1",
     "One commit since the previous build.": "En incheckning sedan förra bygget.",
     "Checking the transaction…": "Kontrollerar transaktionen…",

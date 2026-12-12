@@ -772,6 +772,7 @@
     "You have not opened it via the launcher.": "ランチャーからは起動していません。",
     "You opened it %1× via the launcher.": "ランチャーから %1× 起動しました。",
     "New build of %1, your desktop: %2 commits": "%1 の新しいビルド（デスクトップ）: %2 件のコミット",
+    "New build of %1, your desktop: 1 commit": "%1 の新しいビルド（デスクトップ）: 1 件のコミット",
     "New kernel: %1": "新しいカーネル: %1",
     "One commit since the previous build.": "前回のビルドから 1 件のコミット。",
     "Checking the transaction…": "トランザクションを確認中…",

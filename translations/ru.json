@@ -772,6 +772,7 @@
     "You have not opened it via the launcher.": "Вы не открывали это из лаунчера.",
     "You opened it %1× via the launcher.": "Вы открывали это %1× из лаунчера.",
     "New build of %1, your desktop: %2 commits": "Новая сборка %1, ваш рабочий стол: коммитов: %2",
+    "New build of %1, your desktop: 1 commit": "Новая сборка %1, ваш рабочий стол: 1 коммит",
     "New kernel: %1": "Новое ядро: %1",
     "One commit since the previous build.": "Один коммит с предыдущей сборки.",
     "Checking the transaction…": "Проверка транзакции…",

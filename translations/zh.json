@@ -772,6 +772,7 @@
     "You have not opened it via the launcher.": "你没有通过启动器打开过它。",
     "You opened it %1× via the launcher.": "你通过启动器打开过它 %1×。",
     "New build of %1, your desktop: %2 commits": "%1 的新构建，你的桌面：%2 个提交",
+    "New build of %1, your desktop: 1 commit": "%1 的新构建，你的桌面：1 个提交",
     "New kernel: %1": "新内核：%1",
     "One commit since the previous build.": "自上次构建以来有 1 个提交。",
     "Checking the transaction…": "正在检查事务…",

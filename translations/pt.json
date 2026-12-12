@@ -772,6 +772,7 @@
     "You have not opened it via the launcher.": "Não o abriu pelo lançador.",
     "You opened it %1× via the launcher.": "Abriu-o %1× pelo lançador.",
     "New build of %1, your desktop: %2 commits": "Nova compilação de %1, o seu desktop: %2 commits",
+    "New build of %1, your desktop: 1 commit": "Nova compilação de %1, o seu desktop: 1 commit",
     "New kernel: %1": "Novo kernel: %1",
     "One commit since the previous build.": "Um commit desde a compilação anterior.",
     "Checking the transaction…": "A verificar a transação…",

@@ -772,6 +772,7 @@
     "You have not opened it via the launcher.": "런처에서 연 적이 없습니다.",
     "You opened it %1× via the launcher.": "런처에서 %1× 열었습니다.",
     "New build of %1, your desktop: %2 commits": "%1 새 빌드, 데스크톱: 커밋 %2개",
+    "New build of %1, your desktop: 1 commit": "%1 새 빌드, 데스크톱: 커밋 1개",
     "New kernel: %1": "새 커널: %1",
     "One commit since the previous build.": "이전 빌드 이후 커밋 1개.",
     "Checking the transaction…": "트랜잭션 확인 중…",

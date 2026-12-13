@@ -3,6 +3,14 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## Unreleased
+
+- **An AppImage's details show its install.** Installing an AppImage from
+  its details showed nothing there: only the button, while the progress
+  stood in the line above the search results. The details now show it as
+  they do for the other kinds: starting, downloading with a percentage,
+  installing (#59).
+
 ## 2.4.0 — 2026-12-12
 
 **The dashboard comes to the bar popout, and one updater serves every

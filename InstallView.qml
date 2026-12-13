@@ -174,9 +174,10 @@ Item {
         installedChipVisible: entry ? view.isInstalled(entry) : false
         installedRefs: entry ? (entry.sources || []).filter(source => view.isSourceInstalled(entry, source)).map(source => source.ref) : []
         showOpenButton: entry !== null && entry.sources.some(s => s.kind === "flatpak" && view.installedFlatpaks.has(s.ref.toLowerCase()))
-        busy: entry ? entry.sources.some(s => s.ref !== "" && view.sourceKey(s) === view.busyAction) : false
-        busyDetail: view.installProgress
-        busyFraction: view.installFraction
+        readonly property bool appimageInstalling: entry !== null && view.appimageBusy !== "" && view.appimageBusy === entry.name && entry.sources.some(s => s.kind === "appimage")
+        busy: entry ? appimageInstalling || entry.sources.some(s => s.ref !== "" && view.sourceKey(s) === view.busyAction) : false
+        busyDetail: appimageInstalling ? view.appimageProgress : view.installProgress
+        busyFraction: appimageInstalling ? view.appimageFraction : view.installFraction
         errorText: entry && view.failedInstallKey !== "" && entry.sources.some(s => view.sourceKey(s) === view.failedInstallKey) ? view.failedInstallReason : ""
 
         onInstallRequested: source => view.install(source, entry.name, entry.icon || "")
@@ -252,11 +253,17 @@ Item {
     // Install an AppImage from the catalog (GitHub release) or from a
     // user-supplied URL / local file
     property string appimageBusy: ""
+    // What the app's details show while it installs, as they do for the
+    // other kinds (#59): the line above the results was the only sign
+    property string appimageProgress: ""
+    property real appimageFraction: 0
 
     function installAppimage(args, label) {
         if (appimageInstallProcess.running)
             return;
         appimageBusy = label;
+        appimageProgress = Tr.t("Starting…");
+        appimageFraction = 0;
         lastInstallResult = "";
         appimageInstallProcess._label = label;
         appimageInstallProcess.command = [Backend.python, scriptPath.replace("enrich.py", "appimage.py")].concat(args);
@@ -276,8 +283,13 @@ Item {
                 } catch (e) {
                     return;
                 }
-                if (event.event === "progress" && event.total > 0)
+                if (event.event === "progress" && event.total > 0) {
                     view.lastInstallResult = appimageInstallProcess._label + " · " + event.percent + "%";
+                    // The download is the install; what follows it (the
+                    // desktop entry, the icon) takes a moment, not a bar
+                    view.appimageFraction = Math.min(0.99, Math.max(0.01, event.percent / 100));
+                    view.appimageProgress = event.percent >= 100 ? Tr.t("Installing…") : Tr.t("Downloading") + " · " + event.percent + "%";
+                }
                 else if (event.event === "error")
                     view.lastInstallResult = Tr.t("%1 failed (exit %2)").arg(appimageInstallProcess._label).arg(event.message || "?");
             }
@@ -285,6 +297,8 @@ Item {
 
         onExited: (exitCode, exitStatus) => {
             view.appimageBusy = "";
+            view.appimageProgress = "";
+            view.appimageFraction = 0;
             const failed = view.lastInstallResult.indexOf("%") === -1 && view.lastInstallResult !== "" && view.lastInstallResult.indexOf("✓") === -1;
             if (exitCode === 0 && !failed) {
                 view.lastInstallResult = Tr.t("%1 installed ✓").arg(_label);

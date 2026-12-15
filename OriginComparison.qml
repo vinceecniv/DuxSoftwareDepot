@@ -286,6 +286,11 @@ Column {
                     visible: text !== ""
                     text: {
                         const parts = [];
+                        // The package an app comes in is not always the one
+                        // its name suggests: Arch's GPU Screen Recorder is
+                        // gpu-screen-recorder-ui (#62)
+                        if ((modelData.kind === "dnf" || modelData.kind === "copr") && modelData.ref)
+                            parts.push(modelData.ref);
                         if (modelData.download)
                             parts.push(Tr.t("%1 download").arg(modelData.download));
                         if (modelData.installed)

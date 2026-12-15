@@ -1694,7 +1694,12 @@ def run_appinfo(arg):
         return
     app_id = request.get("id", "")
     sources = request.get("sources", [])
-    key = app_id.lower()
+    rpm_ref = next((s["ref"] for s in sources if s.get("kind") == "dnf"), "")
+    # The id alone is not the app: a package found by name takes its name as
+    # id, and that can be an AppStream id too. On Arch the catalog's
+    # gpu-screen-recorder is the gpu-screen-recorder-ui package, and the plain
+    # gpu-screen-recorder package showed whichever was opened first (#62).
+    key = app_id.lower() + ("|" + rpm_ref if rpm_ref else "")
 
     try:
         with open(APPINFO_CACHE_FILE) as f:
@@ -1713,7 +1718,6 @@ def run_appinfo(arg):
         except Exception:
             return default
 
-    rpm_ref = next((s["ref"] for s in sources if s.get("kind") == "dnf"), "")
     flathub_ref = next((s["ref"] for s in sources if s.get("kind") == "flatpak"), "")
 
     pool = ThreadPoolExecutor(max_workers=6)
@@ -1728,7 +1732,13 @@ def run_appinfo(arg):
         paths = catalog_paths()
         known = build_search_index(paths, fingerprint(paths))
         target = re.sub(r"\.desktop$", "", app_id).lower()
-        in_catalogs = any(re.sub(r"\.desktop$", "", e["id"]).lower() == target for e in known)
+        # A package found by name (its id is its name) is not the catalog's
+        # app of that id when the catalog puts that app in another package
+        by_name = rpm_ref != "" and app_id.lower() == rpm_ref.lower()
+        in_catalogs = any(re.sub(r"\.desktop$", "", e["id"]).lower() == target
+                          and not (by_name and e.get("source") == "fedora"
+                                   and e.get("pkgname") and e["pkgname"] != rpm_ref)
+                          for e in known)
     except Exception:
         pass
     info = find_component_details(app_id) if in_catalogs else {}

@@ -10,6 +10,17 @@ in-app when the plugin offers its own update.
   stood in the line above the search results. The details now show it as
   they do for the other kinds: starting, downloading with a percentage,
   installing (#59).
+- **Arch: emptying the package cache empties it.** `pacman -Scc
+  --noconfirm` answers its own "remove ALL files from cache?" with the
+  default, which is no: after the password the cache was as big as
+  before. The answers now go to pacman itself. The packages nothing
+  needs any more also show their size now, not "1 kB" (#61).
+- **Arch: every package found by name has its own details.** A package
+  whose name is also an app's id in the catalog showed that app's
+  description and size: on Arch, gpu-screen-recorder showed those of
+  gpu-screen-recorder-ui, the package the catalog's GPU Screen Recorder
+  comes in. The source card now names the package and its version, so
+  it is clear which one an app installs (#62).
 
 ## 2.4.0 — 2026-12-12
 

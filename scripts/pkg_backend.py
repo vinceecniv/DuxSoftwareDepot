@@ -128,6 +128,8 @@ def package_info(name):
                 return out
             if pkg.desc:
                 out["descriptionHtml"] = "<p>" + html.escape(pkg.desc) + "</p>"
+            if pkg.version:
+                out["version"] = pkg.version
             if getattr(pkg, "download_size", 0):
                 out["download"] = _human(pkg.download_size)
             if pkg.isize:
@@ -149,6 +151,8 @@ def package_info(name):
         if cand.description:
             paragraphs = [html.escape(p.strip()) for p in cand.description.split("\n\n") if p.strip()]
             out["descriptionHtml"] = "".join(f"<p>{p}</p>" for p in paragraphs)
+        if cand.version:
+            out["version"] = cand.version
         if cand.size:
             out["download"] = _human(cand.size)
         if cand.installed_size:
@@ -683,6 +687,15 @@ def cleanup_scan():
                 names.append(line.split()[1])
     elif backend == "pacman":
         names = [l.strip() for l in _run_lines(["pacman", "-Qdtq"]) if l.strip()]
+        # Without the sizes the card said "1 kB" for any number of packages
+        try:
+            local = _alpm().get_localdb()
+            for name in names:
+                pkg = local.get_pkg(name)
+                if pkg is not None:
+                    size += int(pkg.isize or 0)
+        except Exception:
+            pass
     else:
         try:
             res = subprocess.run(["dnf", "-Cq", "repoquery", "--unneeded", "--qf", "%{name}\t%{installsize}\n"],

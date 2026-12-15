@@ -1504,6 +1504,8 @@ PluginComponent {
                         source: "System",
                         status: "done"
                     }));
+            cleanupProcess._input = "";
+            cleanupProcess.stdinEnabled = false;
             cleanupProcess.command = Backend.helperCommand("remove", names);
             cleanupProcess.running = true;
         }
@@ -1519,6 +1521,8 @@ PluginComponent {
                 args: []
             };
             _pendingCleanupItems = [];
+            cleanupProcess._input = Backend.cleanCacheInput();
+            cleanupProcess.stdinEnabled = cleanupProcess._input !== "";
             cleanupProcess.command = Backend.cleanCacheCommand();
             cleanupProcess.running = true;
         }
@@ -1526,6 +1530,14 @@ PluginComponent {
         Process {
             id: cleanupProcess
 
+            // Answers for a command that asks before it acts (see
+            // Backend.cleanCacheInput)
+            property string _input: ""
+
+            onStarted: {
+                if (_input !== "")
+                    write(_input);
+            }
             onExited: (exitCode, exitStatus) => {
                 root.cleanupBusy = "";
                 if (exitCode !== 0)

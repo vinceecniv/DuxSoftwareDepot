@@ -805,12 +805,20 @@ Item {
         if (backendId === "apt")
             return privileged(["apt-get", "clean"]);
         if (backendId === "pacman")
-            return privileged(["pacman", "-Scc", "--noconfirm"]);
+            return privileged(["pacman", "-Scc"]);
         // rpm-ostree keeps its own caches: -m the rpm-md metadata, -p a
         // deployment staged but not booted into
         if (atomic)
             return privileged(["rpm-ostree", "cleanup", "-m"]);
         return privileged(["dnf", "clean", "packages"]);
+    }
+
+    // What cleanCacheCommand needs on stdin. pacman -Scc asks "remove ALL
+    // files from cache? [y/N]", and --noconfirm takes the default, which is
+    // no: the cache stayed as it was (#61). The answers go in on stdin, so the
+    // password prompt still names pacman and not a shell.
+    function cleanCacheInput() {
+        return backendId === "pacman" ? "y\ny\n" : "";
     }
 
     // Did the user ask for this package, and what would miss it if it went

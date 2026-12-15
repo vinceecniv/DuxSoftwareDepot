@@ -3,7 +3,7 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
-## Unreleased
+## 2.4.1 — 2026-12-15
 
 - **An AppImage's details show its install.** Installing an AppImage from
   its details showed nothing there: only the button, while the progress

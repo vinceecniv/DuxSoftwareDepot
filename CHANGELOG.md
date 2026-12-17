@@ -3,7 +3,7 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
-## Unreleased
+## 2.6.0 — 2026-12-17
 
 - **Dux Software Depot updates with the rest.** It is a tile in the
   dashboard and installs last, then the shell restarts. Can be turned off.

@@ -1238,6 +1238,169 @@ PluginComponent {
 
         readonly property int lastUpdateUnix: pluginData.lastUpdateUnix || 0
 
+        // ── The run in the island ───────────────────────────────────────────────
+        // DMS 2.2's island shows live activities from plugins. A run is one:
+        // while it goes, its phase and progress; when it ends, how it went and,
+        // when the run asks for it, the restart. It stays visible where the
+        // popout cannot, such as behind the password prompt (#57).
+        //
+        // Looked up by name: a shell before 2.2 has no IslandActivityService,
+        // and there this does nothing. Only the core publishes, so one run is
+        // one activity however many bars show the widget (#58).
+        readonly property string _islandSource: "dankSoftwareDepot"
+        readonly property var _island: typeof IslandActivityService !== "undefined" ? IslandActivityService : null
+        readonly property bool islandWanted: pluginData.islandActivity !== false
+        readonly property bool _runActive: engine.running || engine.phase === "verifying"
+        // "run" while the run is shown, "result" once its outcome is published
+        property string _islandShows: ""
+        readonly property int _islandResultMs: 15000
+
+        // The island keeps the outcome as long as it likes: its countdown
+        // pauses while a notification has the island. So it is asked, not timed.
+        function _islandHasEntry() {
+            return !!_island && (_island.entries || []).some(entry => entry.source === _islandSource && entry.id === "run");
+        }
+
+        function _islandRemove() {
+            if (_island && _islandShows !== "")
+                _island.remove(_islandSource, "run");
+            _islandShows = "";
+        }
+
+        function _islandRunPayload() {
+            const detail = engine.progressDetail || engine.currentItem || "";
+            const fraction = Math.max(0, Math.min(1, engine.overallFraction || 0));
+            return {
+                title: engine.phaseLabel || Tr.t("Preparing update…"),
+                subtitle: detail,
+                value: Math.round(fraction * 100) + "%",
+                progress: fraction,
+                icon: "sync",
+                iconAnimation: "spin",
+                persistent: true,
+                clickAction: "open",
+                actions: [
+                    {
+                        id: "open",
+                        label: Tr.t("Details")
+                    }
+                ]
+            };
+        }
+
+        function _islandResultPayload() {
+            const failed = engine.phase === "failed";
+            const issues = failed || engine.failedCount > 0;
+            let subtitle = engine.failedCount > 0 ? Tr.t("%1 updated · %2 failed").arg(engine.completedCount).arg(engine.failedCount) : Tr.t("%1 updated").arg(engine.completedCount);
+            const actions = [];
+            if (rebootRecommended && engine.completedCount > 0) {
+                subtitle += " · " + Tr.t("Restart the computer to finish.");
+                actions.push({
+                    id: "restart",
+                    label: confirmReboot ? Tr.t("Confirm restart?") : Tr.t("Restart now"),
+                    role: "primary"
+                });
+            }
+            actions.push({
+                id: "open",
+                label: Tr.t("Details")
+            });
+            return {
+                title: engine.phaseLabel,
+                subtitle: subtitle,
+                icon: failed ? "error" : (issues ? "warning" : "check_circle"),
+                severity: failed ? "error" : (issues ? "warning" : ""),
+                duration: _islandResultMs,
+                clickAction: "open",
+                actions: actions
+            };
+        }
+
+        function _islandUpdate() {
+            if (!_island)
+                return;
+            if (!islandWanted) {
+                _islandRemove();
+                return;
+            }
+            if (_runActive) {
+                _islandShows = "run";
+                _island.publish(_islandSource, "run", _islandRunPayload());
+                return;
+            }
+            const ended = engine.phase === "done" || engine.phase === "failed" || engine.phase === "cancelled";
+            if (_islandShows === "run" && ended) {
+                _islandShows = "result";
+                _island.publish(_islandSource, "run", _islandResultPayload());
+                return;
+            }
+            // The outcome changed while it is up: the restart became known, or
+            // its button now asks to confirm
+            if (_islandShows === "result" && ended && _islandHasEntry()) {
+                // Only where it is still up: a screen that has already shown it
+                // should not show it again for a changed button
+                _island.publish(_islandSource, "run", Object.assign(_islandResultPayload(), {
+                    announce: false
+                }));
+                return;
+            }
+            if (_islandShows === "run")
+                _islandRemove();
+        }
+
+        function _islandSoon() {
+            if (!islandPublish.running)
+                islandPublish.start();
+        }
+
+        onIslandWantedChanged: _islandUpdate()
+        onRebootRecommendedChanged: _islandSoon()
+        onConfirmRebootChanged: {
+            if (_islandShows === "result")
+                _islandSoon();
+        }
+
+        // Progress changes many times a second; the island needs a few
+        Timer {
+            id: islandPublish
+            interval: 400
+            onTriggered: root._islandUpdate()
+        }
+
+        Connections {
+            target: engine
+            function onRunningChanged() {
+                root._islandSoon();
+            }
+            function onPhaseChanged() {
+                root._islandSoon();
+            }
+            function onOverallFractionChanged() {
+                root._islandSoon();
+            }
+            function onCurrentItemChanged() {
+                root._islandSoon();
+            }
+            function onProgressDetailChanged() {
+                root._islandSoon();
+            }
+        }
+
+        Connections {
+            target: root._island
+            ignoreUnknownSignals: true
+            function onActionInvoked(source, id, action) {
+                if (source !== root._islandSource || id !== "run")
+                    return;
+                if (action === "open") {
+                    updaterWindow.activate();
+                    updaterWindow.openTab(0);
+                } else if (action === "restart") {
+                    root.requestReboot();
+                }
+            }
+        }
+
         // ── Reboot recommendation ───────────────────────────────────────────────
         // Set when a run updated core system components (kernel/systemd/glibc/…)
         // or firmware; cleared automatically after a reboot (boot id changes).

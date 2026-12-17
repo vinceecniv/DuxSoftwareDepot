@@ -983,5 +983,7 @@
     "%1% done": "%1% 완료",
     "about 1 min to go": "약 1분 남음",
     "under a minute": "1분 미만",
-    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "업데이트를 확인할 때, 배포판 설명이 부족한 목록 상단의 새 버전에 대해 프로젝트가 직접 작성한 내용을 가져옵니다: GitHub의 릴리스 노트 또는 두 git 빌드 사이의 커밋."
+    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "업데이트를 확인할 때, 배포판 설명이 부족한 목록 상단의 새 버전에 대해 프로젝트가 직접 작성한 내용을 가져옵니다: GitHub의 릴리스 노트 또는 두 git 빌드 사이의 커밋.",
+    "Updates in the island": "Island에 업데이트 표시",
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "진행 중인 업데이트와 그 결과를 Island의 라이브 활동으로 표시합니다. Island의 라이브 활동 설정에서 플러그인 활동이 켜져 있으면 표시됩니다."
 }

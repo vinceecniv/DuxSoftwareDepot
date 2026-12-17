@@ -983,5 +983,7 @@
     "%1% done": "%1% klaar",
     "about 1 min to go": "nog ca. 1 min",
     "under a minute": "minder dan een minuut",
-    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Haal bij het controleren op updates op wat de projecten zelf schreven over de nieuwe versies bovenaan de lijst, waar de distributie weinig zegt: release-notes op GitHub, of de commits tussen twee git-builds."
+    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Haal bij het controleren op updates op wat de projecten zelf schreven over de nieuwe versies bovenaan de lijst, waar de distributie weinig zegt: release-notes op GitHub, of de commits tussen twee git-builds.",
+    "Updates in the island": "Updates in het eiland",
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Toon een lopende update en hoe die afliep als live-activiteit in het eiland. Het eiland toont die als Plug-in-activiteiten aan staat in de instellingen voor Live-activiteiten."
 }

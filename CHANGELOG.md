@@ -5,6 +5,14 @@ in-app when the plugin offers its own update.
 
 ## Unreleased
 
+- **Updates in the island.** On DMS 2.2 and later, a running update shows
+  in the island as a live activity: the phase, the detail line, the
+  percentage and a progress bar, with a Details button that opens the
+  window. When the run ends, it says how it went; when the run asks for a
+  restart, it offers one (press twice to confirm). It stays in view where
+  the popout cannot, such as while the password prompt is up. The island
+  shows it when *Plugin activities* is on in its *Live activities*
+  settings; *Updates in the island* in the plugin's settings turns it off.
 - **The popout's status line is in the shell's font.** The line under
   the title ("6 updates ready") was set in the system's generic
   monospace font, which on some systems is a Courier lookalike. It now

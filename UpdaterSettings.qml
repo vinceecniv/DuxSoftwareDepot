@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import qs.Common
+import qs.Services
 import qs.DCommon.Widgets
 import qs.Widgets
 import qs.Modules.Plugins
@@ -793,6 +794,60 @@ PluginSettings {
                                             hideText: true
                                             checked: !(PluginService.loadPluginData("dankSoftwareDepot", "dashboardView", true) === false)
                                             onToggled: checked => PluginService.savePluginData("dankSoftwareDepot", "dashboardView", checked)
+                                        }
+                                    }
+                                }
+                                // 5b3. The run in the island (Middle) — only on a
+                                // shell that has one (DMS 2.2)
+                                Rectangle {
+                                    width: parent.width
+                                    visible: typeof IslandActivityService !== "undefined"
+                                    height: visible ? row5i.implicitHeight + Theme.spacingM * 2 : 0
+                                    readonly property real innerR: 4
+
+                                    radius: innerR
+                                    color: Theme.withAlpha(Ui.chipSurface, 0.45)
+                                    border.width: 0
+
+                                    RowLayout {
+                                        id: row5i
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: Theme.spacingM
+                                        anchors.rightMargin: Theme.spacingM
+                                        spacing: Theme.spacingM
+
+                                        DIcon {
+                                            name: "view_agenda"
+                                            size: 20
+                                            color: Theme.primary
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+
+                                            StyledText {
+                                                text: Tr.t("Updates in the island")
+                                                font.pixelSize: Theme.fontSizeMedium
+                                                font.weight: Font.Medium
+                                                color: Theme.surfaceText
+                                            }
+
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                text: Tr.t("Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.")
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                color: Theme.surfaceVariantText
+                                                wrapMode: Text.WordWrap
+                                            }
+                                        }
+
+                                        DToggle {
+                                            hideText: true
+                                            checked: !(PluginService.loadPluginData("dankSoftwareDepot", "islandActivity", true) === false)
+                                            onToggled: checked => PluginService.savePluginData("dankSoftwareDepot", "islandActivity", checked)
                                         }
                                     }
                                 }

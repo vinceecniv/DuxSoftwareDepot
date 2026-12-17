@@ -983,5 +983,7 @@
     "%1% done": "%1% concluído",
     "about 1 min to go": "falta cerca de 1 min",
     "under a minute": "menos de um minuto",
-    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Ao procurar atualizações, obter o que os próprios projetos escreveram sobre as novas versões no topo da lista, onde a distribuição diz pouco: notas de versão no GitHub ou os commits entre duas compilações git."
+    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Ao procurar atualizações, obter o que os próprios projetos escreveram sobre as novas versões no topo da lista, onde a distribuição diz pouco: notas de versão no GitHub ou os commits entre duas compilações git.",
+    "Updates in the island": "Atualizações na ilha",
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Mostra uma atualização em curso e como terminou como atividade ao vivo na ilha. A ilha mostra-a quando Atividades de plugins está ativado nas definições de Atividades ao vivo."
 }

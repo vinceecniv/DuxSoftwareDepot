@@ -983,5 +983,7 @@
     "%1% done": "%1% 完了",
     "about 1 min to go": "残り約 1 分",
     "under a minute": "1 分未満",
-    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "更新の確認時に、ディストリビューションの説明が少ない、リスト上位の新しいバージョンについて、プロジェクト自身が書いた内容を取得します: GitHub のリリースノート、または 2 つの git ビルド間のコミット。"
+    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "更新の確認時に、ディストリビューションの説明が少ない、リスト上位の新しいバージョンについて、プロジェクト自身が書いた内容を取得します: GitHub のリリースノート、または 2 つの git ビルド間のコミット。",
+    "Updates in the island": "アイランドに更新を表示",
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "実行中の更新とその結果を、アイランドのライブアクティビティとして表示します。アイランドの「ライブアクティビティ」設定で「プラグインのアクティビティ」がオンのときに表示されます。"
 }

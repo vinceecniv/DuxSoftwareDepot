@@ -983,5 +983,7 @@
     "%1% done": "готово %1%",
     "about 1 min to go": "осталось ок. 1 мин",
     "under a minute": "меньше минуты",
-    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "При проверке обновлений загружать то, что сами проекты написали о новых версиях в начале списка, где дистрибутив говорит мало: заметки о выпуске на GitHub или коммиты между двумя git-сборками."
+    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "При проверке обновлений загружать то, что сами проекты написали о новых версиях в начале списка, где дистрибутив говорит мало: заметки о выпуске на GitHub или коммиты между двумя git-сборками.",
+    "Updates in the island": "Обновления на острове",
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Показывает идущее обновление и его итог как живую активность на острове. Остров показывает её, если в настройках живых активностей включены активности плагинов."
 }

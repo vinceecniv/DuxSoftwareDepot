@@ -983,5 +983,7 @@
     "%1% done": "%1% klart",
     "about 1 min to go": "cirka 1 min kvar",
     "under a minute": "under en minut",
-    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Vid sökning efter uppdateringar: hämta det som projekten själva skrivit om de nya versionerna högst upp i listan, där distributionen säger lite – versionsinformation på GitHub eller incheckningarna mellan två git-byggen."
+    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Vid sökning efter uppdateringar: hämta det som projekten själva skrivit om de nya versionerna högst upp i listan, där distributionen säger lite – versionsinformation på GitHub eller incheckningarna mellan två git-byggen.",
+    "Updates in the island": "Uppdateringar i ön",
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Visar en pågående uppdatering och hur den slutade som liveaktivitet i ön. Ön visar den när Plugin-aktiviteter är på i dess inställningar för Liveaktiviteter."
 }

@@ -983,5 +983,7 @@
     "%1% done": "%1% kész",
     "about 1 min to go": "még kb. 1 perc",
     "under a minute": "kevesebb mint egy perc",
-    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Frissítések keresésekor lekéri, amit maguk a projektek írtak a lista tetején lévő új verziókról, ahol a disztribúció keveset mond: kiadási jegyzeteket a GitHubról, vagy a két git build közötti commitokat."
+    "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Frissítések keresésekor lekéri, amit maguk a projektek írtak a lista tetején lévő új verziókról, ahol a disztribúció keveset mond: kiadási jegyzeteket a GitHubról, vagy a két git build közötti commitokat.",
+    "Updates in the island": "Frissítések a szigeten",
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "A futó frissítést és az eredményét élő tevékenységként mutatja a szigeten. A sziget akkor mutatja, ha az Élő tevékenységek beállításai között a Bővítménytevékenységek be van kapcsolva."
 }

@@ -5,191 +5,61 @@ in-app when the plugin offers its own update.
 
 ## 2.5.0 — 2026-12-17
 
-**A running update in the island, and a bar count that follows the run.**
-
-- **Updates in the island.** On DMS 2.2 and later, a running update shows
-  in the island as a live activity: the app's mark in motion, the phase
-  and the detail line. Opened, it shows the percentage on a wavy progress
-  line and a Details button that opens the window. When the run ends, it
-  says how it went; when the run asks for a restart, it offers one (press
-  twice to confirm). It stays in view where the popout cannot, such as
-  while the password prompt is up. The island
-  shows it when *Plugin activities* is on in its *Live activities*
-  settings; *Updates in the island* in the plugin's settings turns it off.
-- **The bar's count follows the run.** During a run the pill shows how
-  many updates are through, but system packages only counted once the
-  whole system step was over: it said 0/125 while they went in one by
-  one. It now counts each one as it is installed, as the dashboard's
-  tiles do.
-- **The popout's status line is in the shell's font.** The line under
-  the title ("6 updates ready") was set in the system's generic
-  monospace font, which on some systems is a Courier lookalike. It now
-  uses the same font as the rest of the popout and the window (#65).
+- **Updates in the island.** On DMS 2.2+, a running update and its
+  outcome show in the island, with a restart button when needed.
+- **The bar's count follows the run.** It now counts system packages one
+  by one instead of all at the end.
+- **Popout font fixed.** The status line no longer uses a monospace
+  font (#65).
 
 ## 2.4.1 — 2026-12-15
 
-- **An AppImage's details show its install.** Installing an AppImage from
-  its details showed nothing there: only the button, while the progress
-  stood in the line above the search results. The details now show it as
-  they do for the other kinds: starting, downloading with a percentage,
-  installing (#59).
-- **Arch: emptying the package cache empties it.** `pacman -Scc
-  --noconfirm` answers its own "remove ALL files from cache?" with the
-  default, which is no: after the password the cache was as big as
-  before. The answers now go to pacman itself. The packages nothing
-  needs any more also show their size now, not "1 kB" (#61).
-- **Arch: every package found by name has its own details.** A package
-  whose name is also an app's id in the catalog showed that app's
-  description and size: on Arch, gpu-screen-recorder showed those of
-  gpu-screen-recorder-ui, the package the catalog's GPU Screen Recorder
-  comes in. The source card now names the package and its version, so
-  it is clear which one an app installs (#62).
+- **AppImage install progress in its details** (#59).
+- **Arch: emptying the package cache works** (#61).
+- **Arch: packages with the same name as an app show their own
+  details.** The source card now names the package (#62).
 
 ## 2.4.0 — 2026-12-12
 
-**The dashboard comes to the bar popout, and one updater serves every
-monitor.**
-
-- **The dashboard in the bar popout.** The popout's list makes way for the
-  dashboard, small: one sentence on what is going on and how urgent it is,
-  every update as a tile with the symbol for its kind, filling while the
-  run goes, and the story of the tile under the pointer. A click opens the
-  window on that update's detail sheet. It follows *Update dashboard* in
-  the settings; with it off, the popout keeps the list. `dms ipc call
-  dankSoftwareDepot popout` opens the popout, for a keybinding.
-- **The password prompt is no longer hidden behind the popout.** With
-  "Update all" pressed in the bar's popout, the polkit prompt came up
-  behind it, out of reach. The popout now closes when the prompt opens;
-  the update goes on, in the bar and in the window (#57).
-- **The support links are back.** "Upvote plugin in Directory", "Star on
-  GitHub" and "Built with Vito" stood at the foot of the old overview; the
-  new dashboard shows them again, at its foot.
-- **One updater for every monitor.** With the bar on more than one
-  monitor, every copy of the widget ran its own updater: a run started on
-  one monitor did not show on the others, the window opened from there was
-  a second, empty one, and every copy sent the same notification and ran
-  the same checks. Now the first copy runs the updater and every copy shows
-  it: the same pill, popout, window and run everywhere (#58, thanks
-  @Dimariqe).
-- A desktop build with a single commit no longer says "1 commits".
+- **The dashboard in the bar popout.** Every update as a tile; a click
+  opens its details in the window. *Update dashboard* off keeps the list.
+- **The password prompt no longer hides behind the popout** (#57).
+- **The support links are back** at the foot of the dashboard.
+- **One updater for every monitor.** All bars show the same pill, popout
+  and run (#58, thanks @Dimariqe).
+- **"1 commit" instead of "1 commits".**
 
 ## 2.3.2 — 2026-12-10
 
-- **The widget loads again on Qt 6.10.** The update log and the dashboard
-  used a word Qt 6.10 reserves as a name, so the files did not load, and
-  with them the window, the bar widget and `dms ipc call dankSoftwareDepot
-  open` (#55). A new check catches such names before a release.
-- **"Authorise with sudo" works with sudo-rs.** On Ubuntu 26.04, where sudo
-  is sudo-rs, every privileged step failed with "interactive authentication
-  is required" and never got to the polkit prompt. sudo is now only used
-  when a NOPASSWD rule covers the command; otherwise the polkit prompt
-  appears as it should (#56).
+- **Loads again on Qt 6.10** (#55).
+- **"Authorise with sudo" works with sudo-rs.** Without a NOPASSWD rule
+  the polkit prompt appears as it should (#56).
 
 ## 2.3.1 — 2026-12-09
 
-- **The new dashboard in every language.** 2.3.0 shipped the dashboard's
-  texts in English and Dutch only; they are now translated into all
-  fifteen languages.
+- **The new dashboard in all fifteen languages.**
 
 ## 2.3.0 — 2026-12-09
 
-**A completely new update dashboard.** Until now the Updates tab was
-essentially a list: what is waiting, and a progress bar while it installs.
-2.3 replaces it with a dashboard built to try a next-generation update
-experience, one that tells you in words what an update means for your
-machine before, during and after it runs. It is a first take: feedback is
-very welcome (open an issue), and this may well not be where it ends up.
-The aim stays the same: the most pleasant, useful and helpful way to
-install updates, and this is the next step towards it. *Update dashboard*
-in the settings switches back to the list as it was.
+A completely new update dashboard. Feedback is very welcome.
 
-Thank you to everyone who starred the plugin, on GitHub and in the plugin
-registry: it has become a popular plugin in the meantime, and that is
-what keeps this going.
-
-What it does:
-
-- **It says in plain words whether it is urgent.** The band at the top
-  gives a judgement ("Nothing urgent.", "Finished without errors.")
-  instead of only counting packages: how many vulnerabilities the updates
-  close, what they touch on this system (the kernel, the desktop, the
-  shell), and what follows. A restart, logging in again or the shell
-  restarting is foreseen before the run and checked after it.
-- **One sentence on what is in it**, e.g. "125 packages in 44 projects.
-  Among them: 1 security update that closes 3 vulnerabilities, a new
-  kernel, 1 for your desktop, 4 apps you use, 1 major version." Packages
-  are grouped into the projects they belong to.
-- **Every update a tile.** Each project is a small tile with its icon,
-  the version it goes to and its download size, and symbols for what it
-  is about: security (in the colour of its severity), the kernel, the
-  desktop, a service that runs here, a favourite, an app you use often, a
-  major version, a routine build. Hover over a tile for its story, or
-  click it for everything: what changed, size, packages, when it
-  downloaded and installed, the release notes and links. The tiles sort
-  by relevance, security, size or name.
-- **Live while it runs.** The tiles fill smoothly as their packages
-  download and install, and get a tick, or a mark when they fail. The
-  ring shows the time taken, counting up like a clock, with a rough
-  estimate of what is left below it. The counters for downloaded,
-  installed and vulnerabilities closed count up as it goes. The phase bar
-  shows download, transaction check, installation, finishing and the
-  Flatpak pass, each with its time.
-- **A download graph.** The real download speed, live, with the total and
-  the peak; for Flatpak, the bytes really transferred, not what it
-  already had.
-- **It knows the apps you use.** From the launcher's history it knows
-  which apps you open often and ranks their updates higher. After a run
-  it names updated apps that still run their old version, with a button
-  to restart them, and the ones you never open.
-- **Favourites.** Mark a project as a favourite (the shell and the
-  compositor are from the start): it ranks higher and carries a star, in
-  the dashboard and in the list.
-- **Kernel and firmware cards.** A kernel update gets a card of its own
-  with what kind of release it is and its changelog. Firmware updates get
-  one too, both while they wait and for what a run installed.
-- **The vulnerabilities it fixes.** The security card lists the
-  advisories and CVEs the updates close, coloured by severity, and closes
-  them one by one as their packages land.
-- **Release notes that say something.** Where the distribution's own
-  notes are thin ("Rebasing OpenSSH to 10.6p1"), the dashboard looks
-  further: the release notes the project published on GitHub, or the
-  commits between two git builds. They are fetched while checking for
-  updates, all projects at once. With the `gh` tool logged in, GitHub
-  allows 5000 requests an hour instead of 60. *Release notes from the
-  projects* in the settings switches this off.
-- **After this run.** Whether the computer needs a restart, which
-  services already run the new version, and which apps still run the old
-  one.
-- **Every run is kept.** The log shows all runs as a chart to search
-  through; pick one to open it in the dashboard as it was, and *Back to
-  now* returns.
-
-Also in this release:
-
-- **A run that updates the shell restarts it.** dms now carries its QML
-  inside its binary and runs it from a read-only copy, so an update no
-  longer reloads the running shell: it stayed on its old version until
-  restarted by hand. Once the run is written down, the plugin restarts
-  the shell itself, a few seconds after the result shows; apps keep
-  running, and the window comes back if it was open. While the Fedora
-  upgrade is downloading it asks instead.
-- **The end of the system pass says what it is doing.** After the last
-  package is in, rpm runs what the packages left for the end: a kernel
-  builds its boot image, a policy package rebuilds the policy, systemd
-  reloads. That took about a minute with every tile full and nothing
-  moving, which looked like a run waiting on its last packages. The
-  band now says "Building the boot image for the new kernel…" or
-  "Finishing system packages…", and the phase bar has a *finishing* part.
-- **Arch: a failed download no longer breaks pacman afterwards** (#54).
-  A run as root downloads into pacman's cache directly, and a download
-  that failed (a mirror answering with an error page) left its `.part`
-  file there. As large as the package, it made pacman skip the download
-  and every later `pacman -Syu` fail with "could not find or read
-  package" until it was removed by hand. A failed transaction now
-  removes the partial files of its packages, and one as large as the
-  package, which cannot be a download to resume, goes before a
-  transaction starts. Thanks to @namchinbayar for the precise report.
-  Tested against a stand-in for pyalpm, not on a real Arch system.
+- **Is it urgent?** One line says so, with what the updates touch and
+  whether a restart follows.
+- **Every update a tile**, with symbols for security, kernel, desktop,
+  favourites and apps you use. Hover for its story, click for details.
+- **Live while it runs.** Tiles fill, counters and a download graph run,
+  and the phase bar shows each step with its time.
+- **Security, kernel and firmware cards**, with the vulnerabilities the
+  run closes.
+- **Release notes from the projects themselves** where the
+  distribution's are thin. Can be switched off in the settings.
+- **After the run**: which apps and services still run the old version,
+  and whether to restart.
+- **Every run is kept** in the log and can be reopened.
+- **The shell restarts itself** after a run that updated it.
+- **Arch: a failed download no longer breaks pacman** (#54, thanks
+  @namchinbayar).
+- *Update dashboard* in the settings switches back to the list.
 
 ## 2.2.0 — 2026-11-24
 

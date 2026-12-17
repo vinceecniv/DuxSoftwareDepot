@@ -3,6 +3,13 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## Unreleased
+
+- **The popout's status line is in the shell's font.** The line under
+  the title ("6 updates ready") was set in the system's generic
+  monospace font, which on some systems is a Courier lookalike. It now
+  uses the same font as the rest of the popout and the window (#65).
+
 ## 2.4.1 — 2026-12-15
 
 - **An AppImage's details show its install.** Installing an AppImage from

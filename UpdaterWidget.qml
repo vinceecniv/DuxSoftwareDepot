@@ -3418,7 +3418,6 @@ PluginComponent {
                                     id: popoutStatusText
                                     font.pixelSize: Theme.fontSizeSmall - 1
                                     color: SystemUpdateService.hasError ? Ui.failColor : Theme.primary
-                                    font.family: "Monospace"
                                     opacity: 0.85
 
                                     property string targetText: {

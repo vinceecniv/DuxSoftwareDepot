@@ -3,14 +3,17 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
-## Unreleased
+## 2.5.0 — 2026-12-17
+
+**A running update in the island, and a bar count that follows the run.**
 
 - **Updates in the island.** On DMS 2.2 and later, a running update shows
   in the island as a live activity: the app's mark in motion, the phase
   and the detail line. Opened, it shows the percentage on a wavy progress
-  line and a Details button that opens the window. When the run ends, it says how it went; when the run asks for a
-  restart, it offers one (press twice to confirm). It stays in view where
-  the popout cannot, such as while the password prompt is up. The island
+  line and a Details button that opens the window. When the run ends, it
+  says how it went; when the run asks for a restart, it offers one (press
+  twice to confirm). It stays in view where the popout cannot, such as
+  while the password prompt is up. The island
   shows it when *Plugin activities* is on in its *Live activities*
   settings; *Updates in the island* in the plugin's settings turns it off.
 - **The bar's count follows the run.** During a run the pill shows how

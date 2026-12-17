@@ -985,5 +985,10 @@
     "under a minute": "dưới một phút",
     "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Khi kiểm tra cập nhật, lấy những gì chính các dự án viết về phiên bản mới ở đầu danh sách, nơi bản phân phối nói ít: ghi chú phát hành trên GitHub, hoặc các commit giữa hai bản dựng git.",
     "Updates in the island": "Cập nhật trên đảo",
-    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Hiển thị bản cập nhật đang chạy và kết quả của nó dưới dạng hoạt động trực tiếp trên đảo. Đảo hiển thị khi Hoạt động của plugin được bật trong cài đặt Hoạt động trực tiếp."
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Hiển thị bản cập nhật đang chạy và kết quả của nó dưới dạng hoạt động trực tiếp trên đảo. Đảo hiển thị khi Hoạt động của plugin được bật trong cài đặt Hoạt động trực tiếp.",
+    "Update Dux Software Depot with the rest": "Cập nhật Dux Software Depot cùng phần còn lại",
+    "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "Phiên bản mới được cài ở cuối lượt cập nhật, sau đó shell khởi động lại. Khi tắt, nó được đề xuất trong cửa sổ.",
+    "It is offered again at the next check.": "Nó sẽ được đề xuất lại ở lần kiểm tra tiếp theo.",
+    "Updated to %1": "Đã cập nhật lên %1",
+    "This updater. It installs last, then the shell restarts.": "Chính trình cập nhật này. Nó được cài sau cùng, rồi shell khởi động lại."
 }

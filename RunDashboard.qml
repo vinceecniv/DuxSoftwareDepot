@@ -773,6 +773,8 @@ Item {
             return units.length === 1 ? Tr.t("%1 runs on this system.").arg(units[0]) : Tr.t("%1 run on this system.").arg(units.join(", "));
         if (f.role === "kernel")
             return Tr.t("The core of the system.");
+        if (st.id === "plugin/dankSoftwareDepot")
+            return Tr.t("This updater. It installs last, then the shell restarts.");
         if (/^system\/(dms|quickshell)$/.test(st.id))
             return Tr.t("Your shell: the bar, the launcher, the notifications.");
         if (f.role === "desktop")
@@ -1694,7 +1696,10 @@ Item {
                                 value: dash.tileSize().value
                                 label: dash.tileSize().label
                                 hint: dash.tileSize().hint
-                                fill: dash.live && dash.plannedBytes > 0 ? dash.totalBytes / dash.plannedBytes : -1
+                                // Full once nothing is left to download; until
+                                // then short of the end, as the estimate is an
+                                // upper bound
+                                fill: !dash.live || dash.plannedBytes <= 0 ? -1 : (engine && engine.downloadsDone === true ? 1 : Math.min(0.95, dash.totalBytes / dash.plannedBytes))
                                 spark: dash.pending ? [] : dash.rate
                             }
                         }

@@ -851,6 +851,56 @@ PluginSettings {
                                         }
                                     }
                                 }
+                                // 5b4. This plugin's own update in the run (Middle)
+                                Rectangle {
+                                    width: parent.width
+                                    height: row5s.implicitHeight + Theme.spacingM * 2
+                                    radius: 4
+                                    color: Theme.withAlpha(Ui.chipSurface, 0.45)
+                                    border.width: 0
+
+                                    RowLayout {
+                                        id: row5s
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: Theme.spacingM
+                                        anchors.rightMargin: Theme.spacingM
+                                        spacing: Theme.spacingM
+
+                                        DIcon {
+                                            name: "deployed_code_update"
+                                            size: 20
+                                            color: Theme.primary
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+
+                                            StyledText {
+                                                text: Tr.t("Update Dux Software Depot with the rest")
+                                                font.pixelSize: Theme.fontSizeMedium
+                                                font.weight: Font.Medium
+                                                color: Theme.surfaceText
+                                            }
+
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                text: Tr.t("A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.")
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                color: Theme.surfaceVariantText
+                                                wrapMode: Text.WordWrap
+                                            }
+                                        }
+
+                                        DToggle {
+                                            hideText: true
+                                            checked: !(PluginService.loadPluginData("dankSoftwareDepot", "selfUpdateWithRun", true) === false)
+                                            onToggled: checked => PluginService.savePluginData("dankSoftwareDepot", "selfUpdateWithRun", checked)
+                                        }
+                                    }
+                                }
                                 // 5c. Release notes from the projects (Middle)
                                 Rectangle {
                                                                         width: parent.width

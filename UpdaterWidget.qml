@@ -960,9 +960,11 @@ PluginComponent {
         readonly property bool pluginUpdatesSupported: DMSService.dmsAvailable && DMSService.apiVersion >= 8
 
         readonly property var pluginUpdates: {
-            if (!pluginUpdatesSupported)
-                return [];
             const out = [];
+            if (selfUpdateItem)
+                out.push(selfUpdateItem);
+            if (!pluginUpdatesSupported)
+                return out;
             for (const plugin of (DMSService.installedPlugins || [])) {
                 if (plugin.hasUpdate !== true)
                     continue;
@@ -1005,6 +1007,49 @@ PluginComponent {
                 });
             }
             return out;
+        }
+
+        // ── This plugin's own update, as one of the updates ─────────────────
+        // The window's check finds it (and never on a development install, or
+        // for a release this shell cannot load). It travels with the run: a
+        // tile like any other, installed once the run is written down, and the
+        // shell restarted so no part of the old version keeps running.
+        // Settings › "Update Dux Software Depot with the other updates" off
+        // leaves it to the offer in the window, as before.
+        readonly property bool selfUpdateWithRun: pluginData.selfUpdateWithRun !== false
+        readonly property var selfUpdateItem: {
+            if (!selfUpdateWithRun || engine.handlesSelfUpdate !== true)
+                return null;
+            const version = updaterWindow ? (updaterWindow.selfUpdateVersion || "") : "";
+            if (version === "")
+                return null;
+            // The daemon's compare link, where it has one, gives the tile the
+            // release notes the other plugins get
+            let daemon = null;
+            if (pluginUpdatesSupported)
+                daemon = (DMSService.installedPlugins || []).find(p => (p.id || p.name) === "dankSoftwareDepot") || null;
+            return {
+                name: "dankSoftwareDepot",
+                displayName: "Dux Software Depot",
+                repo: "dmsplugin",
+                fromVersion: updaterWindow.selfUpdateLocalVersion || "",
+                toVersion: version,
+                diffUrl: daemon ? (daemon.diffUrl || "") : "",
+                path: daemon ? (daemon.path || "") : "",
+                icon: "deployed_code_update",
+                self: true
+            };
+        }
+
+        function _startSelfUpdate() {
+            // The version running now is the one the next start says what is
+            // new since
+            if (typeof updaterWindow.rememberSeenVersion === "function")
+                updaterWindow.rememberSeenVersion();
+            PluginService.savePluginData("dankSoftwareDepot", "reopenAfterShellRestart", updaterWindow.visible ? Date.now() : 0);
+            // Detached, so it outlives the shell it restarts. A failure says
+            // so, and the next check offers the update again.
+            Qt.callLater(() => Quickshell.execDetached(["sh", "-c", "if dms plugins update dankSoftwareDepot; then dms restart; else dms notify -a 'Dux Software Depot' \"$1\" \"$2\"; fi", "self-update", Tr.t("The plugin was not updated"), Tr.t("It is offered again at the next check.")]));
         }
 
         function refreshPluginUpdates() {
@@ -2252,12 +2297,19 @@ PluginComponent {
         }
 
         function _restartAfterShellPass() {
-            if (Backend.replaying || root._runIsReplay || !_shellArrivedThisRun())
+            if (Backend.replaying || root._runIsReplay)
+                return;
+            const selfDue = engine.selfUpdateDue === true;
+            if (!selfDue && !_shellArrivedThisRun())
                 return;
             // The Fedora upgrade's download runs inside the shell; ending it
             // halfway is not ours to do. Then the restart is offered instead.
+            // This plugin's own update waits for a later run then: it is still
+            // offered.
             if (fedoraUpgrade && fedoraUpgrade.phase === "downloading") {
-                notify(Tr.t("Restart the shell to finish the update"), Tr.t("The shell was updated and still runs its previous version."), "restart");
+                engine.selfUpdateDue = false;
+                if (_shellArrivedThisRun())
+                    notify(Tr.t("Restart the shell to finish the update"), Tr.t("The shell was updated and still runs its previous version."), "restart");
                 return;
             }
             shellRestartTimer.restart();
@@ -2271,6 +2323,13 @@ PluginComponent {
             onTriggered: {
                 if (engine.running)
                     return;
+                // This plugin's own update restarts the shell after it, which
+                // covers a shell that was updated too
+                if (engine.selfUpdateDue === true) {
+                    engine.selfUpdateDue = false;
+                    root._startSelfUpdate();
+                    return;
+                }
                 PluginService.savePluginData("dankSoftwareDepot", "reopenAfterShellRestart", updaterWindow.visible ? Date.now() : 0);
                 Qt.callLater(() => Quickshell.execDetached(["dms", "restart"]));
             }

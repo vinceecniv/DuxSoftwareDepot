@@ -5,8 +5,14 @@ in-app when the plugin offers its own update.
 
 ## Unreleased
 
+- **Dux Software Depot updates with the rest.** It is a tile in the
+  dashboard and installs last, then the shell restarts. Can be turned off.
+- **What's new after an update.** A short line in the window, with the
+  release notes on request.
 - **Shorter update banner.** It shows the titles of the release notes;
   *Show all* gives the rest.
+- **The download line reaches its end** once nothing is left to download.
+- **"Update & Reload" in the settings works again.**
 
 ## 2.5.0 — 2026-12-17
 

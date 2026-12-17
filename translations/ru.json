@@ -985,5 +985,10 @@
     "under a minute": "меньше минуты",
     "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "При проверке обновлений загружать то, что сами проекты написали о новых версиях в начале списка, где дистрибутив говорит мало: заметки о выпуске на GitHub или коммиты между двумя git-сборками.",
     "Updates in the island": "Обновления на острове",
-    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Показывает идущее обновление и его итог как живую активность на острове. Остров показывает её, если в настройках живых активностей включены активности плагинов."
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Показывает идущее обновление и его итог как живую активность на острове. Остров показывает её, если в настройках живых активностей включены активности плагинов.",
+    "Update Dux Software Depot with the rest": "Обновлять Dux Software Depot вместе с остальным",
+    "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "Новая версия устанавливается в конце обновления, после чего оболочка перезапускается. Если выключено, она предлагается в окне.",
+    "It is offered again at the next check.": "Она будет предложена снова при следующей проверке.",
+    "Updated to %1": "Обновлено до %1",
+    "This updater. It installs last, then the shell restarts.": "Этот обновлятор. Он устанавливается последним, затем оболочка перезапускается."
 }

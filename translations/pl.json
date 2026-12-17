@@ -985,5 +985,10 @@
     "under a minute": "poniżej minuty",
     "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Przy sprawdzaniu aktualizacji pobieraj to, co projekty same napisały o nowych wersjach z góry listy, gdy dystrybucja mówi niewiele: informacje o wydaniach z GitHub lub commity między dwiema kompilacjami git.",
     "Updates in the island": "Aktualizacje na wyspie",
-    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Pokazuje trwającą aktualizację i jej wynik jako aktywność na żywo na wyspie. Wyspa pokazuje ją, gdy w jej ustawieniach aktywności na żywo włączone są aktywności wtyczek."
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Pokazuje trwającą aktualizację i jej wynik jako aktywność na żywo na wyspie. Wyspa pokazuje ją, gdy w jej ustawieniach aktywności na żywo włączone są aktywności wtyczek.",
+    "Update Dux Software Depot with the rest": "Aktualizuj Dux Software Depot razem z resztą",
+    "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "Nowa wersja instaluje się na końcu aktualizacji, po czym powłoka uruchamia się ponownie. Wyłączone: jest proponowana w oknie.",
+    "It is offered again at the next check.": "Zostanie zaproponowana ponownie przy następnym sprawdzeniu.",
+    "Updated to %1": "Zaktualizowano do %1",
+    "This updater. It installs last, then the shell restarts.": "Ten program do aktualizacji. Instaluje się na końcu, potem powłoka uruchamia się ponownie."
 }

@@ -985,5 +985,10 @@
     "under a minute": "不到一分钟",
     "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "检查更新时，对于列表顶部发行版说明较少的新版本，获取项目自己撰写的内容：GitHub 上的版本说明，或两个 git 构建之间的提交。",
     "Updates in the island": "在灵动岛中显示更新",
-    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "以实时活动的形式在灵动岛中显示正在进行的更新及其结果。灵动岛的实时活动设置中开启了插件活动时才会显示。"
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "以实时活动的形式在灵动岛中显示正在进行的更新及其结果。灵动岛的实时活动设置中开启了插件活动时才会显示。",
+    "Update Dux Software Depot with the rest": "与其他更新一起更新 Dux Software Depot",
+    "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "新版本会在更新结束时安装，随后 Shell 重启。关闭时改为在窗口中提示。",
+    "It is offered again at the next check.": "下次检查时会再次提示。",
+    "Updated to %1": "已更新到 %1",
+    "This updater. It installs last, then the shell restarts.": "即本更新器。它最后安装，随后 Shell 重启。"
 }

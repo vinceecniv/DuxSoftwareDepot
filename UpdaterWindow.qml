@@ -893,6 +893,55 @@ FloatingWindow {
     // dashboard a screen down. "Show all" gives the rest; settings show it all.
     readonly property string selfUpdateBrief: _changelogSince(selfUpdateMarkdown, selfUpdateLocalVersion, true)
     property bool selfUpdateExpanded: false
+
+    // ── What's new since the version seen last ──────────────────────────────
+    // pluginData.seenVersion is the version the user last saw running. It is
+    // set before this plugin updates itself (from the run or the banner), so
+    // the next start can say what changed; a first install just records it.
+    readonly property string runningVersion: pluginManifest.version || ""
+    readonly property string seenVersion: (widgetRoot && widgetRoot.pluginData) ? (widgetRoot.pluginData.seenVersion || "") : ""
+    readonly property bool whatsNewShown: seenVersion !== "" && runningVersion !== "" && _versionNewer(runningVersion, seenVersion)
+    property string localChangelog: ""
+    readonly property string whatsNewNotes: whatsNewShown ? _changelogSince(localChangelog, seenVersion, false) : ""
+    property bool whatsNewOpen: false
+
+    // The banner's button and the one in the settings. Detached: the shell
+    // restart kills our own process tree mid-flight otherwise. Settings
+    // called this for a long time without it existing.
+    function applySelfUpdate() {
+        if (selfUpdateBusy)
+            return;
+        selfUpdateBusy = true;
+        rememberSeenVersion();
+        Quickshell.execDetached(["sh", "-c", "dms plugins update dankSoftwareDepot && dms restart"]);
+    }
+
+    function rememberSeenVersion() {
+        if (runningVersion !== "")
+            PluginService.savePluginData("dankSoftwareDepot", "seenVersion", runningVersion);
+        whatsNewOpen = false;
+    }
+
+    function _seedSeenVersion() {
+        if (seenVersion !== "" || runningVersion === "" || !widgetRoot || Object.keys(widgetRoot.pluginData || {}).length === 0)
+            return;
+        PluginService.savePluginData("dankSoftwareDepot", "seenVersion", runningVersion);
+    }
+
+    onRunningVersionChanged: _seedSeenVersion()
+
+    Connections {
+        target: win.widgetRoot
+        ignoreUnknownSignals: true
+        function onPluginDataChanged() {
+            win._seedSeenVersion();
+        }
+    }
+
+    FileView {
+        path: win.whatsNewShown ? Qt.resolvedUrl("CHANGELOG.md").toString().replace("file://", "") : ""
+        onLoaded: win.localChangelog = text()
+    }
     // Dismissed via the banner's X: stays hidden until a yet newer version
     // appears (persisted in pluginData)
     readonly property string selfUpdateDismissedVersion: (widgetRoot && widgetRoot.pluginData) ? (widgetRoot.pluginData.selfUpdateDismissedVersion || "") : ""
@@ -4972,10 +5021,91 @@ FloatingWindow {
             }
         }
 
+        // ── What's new, once, after the plugin updated ──────────────────────
+        // The notes matter most once the update is in, so they come then: one
+        // line, opened on request, gone when dismissed.
+        Rectangle {
+            Layout.fillWidth: true
+            visible: win.currentTab === 0 && win.whatsNewShown
+            implicitHeight: whatsNewColumn.implicitHeight + Theme.spacingS * 2
+            radius: Theme.cornerRadius
+            color: Theme.withAlpha(Theme.primary, 0.12)
+
+            ColumnLayout {
+                id: whatsNewColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Theme.spacingM
+                anchors.rightMargin: Theme.spacingS
+                spacing: Theme.spacingS
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spacingM
+
+                    Image {
+                        Layout.preferredWidth: 20
+                        Layout.preferredHeight: 20
+                        source: win.appIconSource
+                        sourceSize.width: 40
+                        sourceSize.height: 40
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                    }
+
+                    StyledText {
+                        textFormat: Text.StyledText
+                        text: Tr.t("Updated to %1").arg("<b>" + win.runningVersion + "</b>")
+                        font.pixelSize: Theme.fontSizeMedium
+                        color: Theme.surfaceText
+                    }
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        visible: win.whatsNewNotes !== ""
+                        text: (win.whatsNewOpen ? "▾ " : "▸ ") + Tr.t("What's new")
+                        font.pixelSize: Theme.fontSizeMedium
+                        font.weight: Font.DemiBold
+                        color: Theme.primary
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: win.whatsNewOpen = !win.whatsNewOpen
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        visible: win.whatsNewNotes === ""
+                    }
+
+                    DActionButton {
+                        iconName: "close"
+                        iconColor: Theme.surfaceVariantText
+                        onClicked: win.rememberSeenVersion()
+                    }
+                }
+
+                SelectableText {
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: Theme.spacingS
+                    visible: win.whatsNewOpen && win.whatsNewNotes !== ""
+                    textFormat: Text.RichText
+                    text: win.whatsNewNotes
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.surfaceVariantText
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+
         // ── Plugin self-update banner ───────────────────────────────────────
         Rectangle {
             Layout.fillWidth: true
-            visible: win.currentTab === 0 && win.selfUpdateVersion !== "" && win.selfUpdateVersion !== win.selfUpdateDismissedVersion
+            // Not when the update travels with the run: then it is a tile
+            visible: win.currentTab === 0 && win.selfUpdateVersion !== "" && win.selfUpdateVersion !== win.selfUpdateDismissedVersion && !(win.widgetRoot && win.widgetRoot.selfUpdateItem)
             implicitHeight: selfUpdateColumn.implicitHeight + Theme.spacingM * 2
             radius: Theme.cornerRadius
             color: Theme.withAlpha(Theme.primary, 0.12)
@@ -5029,12 +5159,7 @@ FloatingWindow {
                             text: win.selfUpdateBusy ? Tr.t("Updating…") : Tr.t("Update and reload shell")
                             backgroundColor: Theme.buttonBg
                             textColor: Theme.buttonText
-                            onClicked: {
-                                win.selfUpdateBusy = true;
-                                // Detached: the shell reload below kills our
-                                // own process tree mid-flight otherwise
-                                Quickshell.execDetached(["sh", "-c", "dms plugins update dankSoftwareDepot && dms restart"]);
-                            }
+                            onClicked: win.applySelfUpdate()
                         }
                     }
 

@@ -268,6 +268,9 @@ QtObject {
         if (!st)
             return "";
         const icon = st.icon || "";
+        // This plugin's own update carries its own mark
+        if (st.id === "plugin/dankSoftwareDepot" && widgetRoot && widgetRoot.appIconSource)
+            return widgetRoot.appIconSource.toString();
         if (icon)
             return icon.indexOf("/") === 0 ? "file://" + icon : Quickshell.iconPath(icon, true);
         // The shell, Dux's own projects, and the projects whose icons the
@@ -280,6 +283,8 @@ QtObject {
     // Whether a story's own icon takes the tint: the projects whose icons
     // the plugin carries say so themselves
     function tintable(st) {
+        if (st && st.id === "plugin/dankSoftwareDepot")
+            return false;
         const m = /^system\/(.+)$/.exec((st && st.id) || "");
         return !m || !widgetRoot || typeof widgetRoot.iconTintable !== "function" || widgetRoot.iconTintable(m[1]);
     }
@@ -345,7 +350,7 @@ QtObject {
             const f = st.facts || ({});
             if (f.role === "kernel")
                 out.push({ kind: "reboot", story: st.id, text: Tr.t("Restart to use the new kernel") });
-            else if (/^system\/(dms|quickshell)$/.test(st.id))
+            else if (/^system\/(dms|quickshell)$/.test(st.id) || st.id === "plugin/dankSoftwareDepot")
                 out.push({ kind: "shell", story: st.id, text: Tr.t("The shell restarts to use the new %1").arg(st.name) });
             else if (f.role === "desktop")
                 out.push({ kind: "relogin", story: st.id, text: Tr.t("Log out and back in to use the new %1").arg(st.name) });

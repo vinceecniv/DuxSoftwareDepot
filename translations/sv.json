@@ -985,5 +985,10 @@
     "under a minute": "under en minut",
     "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Vid sökning efter uppdateringar: hämta det som projekten själva skrivit om de nya versionerna högst upp i listan, där distributionen säger lite – versionsinformation på GitHub eller incheckningarna mellan två git-byggen.",
     "Updates in the island": "Uppdateringar i ön",
-    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Visar en pågående uppdatering och hur den slutade som liveaktivitet i ön. Ön visar den när Plugin-aktiviteter är på i dess inställningar för Liveaktiviteter."
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "Visar en pågående uppdatering och hur den slutade som liveaktivitet i ön. Ön visar den när Plugin-aktiviteter är på i dess inställningar för Liveaktiviteter.",
+    "Update Dux Software Depot with the rest": "Uppdatera Dux Software Depot med resten",
+    "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "En ny version installeras i slutet av en uppdatering och skalet startas om. Av: den erbjuds i fönstret i stället.",
+    "It is offered again at the next check.": "Den erbjuds igen vid nästa kontroll.",
+    "Updated to %1": "Uppdaterad till %1",
+    "This updater. It installs last, then the shell restarts.": "Den här uppdateraren. Den installeras sist, sedan startas skalet om."
 }

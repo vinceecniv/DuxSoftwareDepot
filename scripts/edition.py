@@ -170,7 +170,9 @@ def jump(old, new):
 KERNEL_RE = re.compile(r"^(kernel|linux(?!-firmware))(-|$)")
 COMPOSITORS = {"niri", "sway", "hyprland", "river", "labwc", "wayfire", "mutter", "kwin", "kwin-wayland",
                "gnome-shell", "plasma-workspace", "cosmic-comp", "dms", "dms-shell", "dux-shell", "quickshell",
-               "dms-git", "dux-shell-git", "quickshell-git"}
+               "dms-git", "dux-shell-git", "quickshell-git",
+               # This plugin: part of the shell, and its own update restarts it
+               "dankSoftwareDepot"}
 GROUP_SKIP = re.compile(r"(-debuginfo|-debugsource)$")
 
 

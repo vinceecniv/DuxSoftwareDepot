@@ -985,5 +985,10 @@
     "under a minute": "kevesebb mint egy perc",
     "When checking for updates, fetch what the projects themselves wrote about the new versions at the top of the list, where the distribution says little: release notes on GitHub, or the commits between two git builds.": "Frissítések keresésekor lekéri, amit maguk a projektek írtak a lista tetején lévő új verziókról, ahol a disztribúció keveset mond: kiadási jegyzeteket a GitHubról, vagy a két git build közötti commitokat.",
     "Updates in the island": "Frissítések a szigeten",
-    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "A futó frissítést és az eredményét élő tevékenységként mutatja a szigeten. A sziget akkor mutatja, ha az Élő tevékenységek beállításai között a Bővítménytevékenységek be van kapcsolva."
+    "Show a running update and how it ended as a live activity in the island. The island shows it when Plugin activities is on in its Live activities settings.": "A futó frissítést és az eredményét élő tevékenységként mutatja a szigeten. A sziget akkor mutatja, ha az Élő tevékenységek beállításai között a Bővítménytevékenységek be van kapcsolva.",
+    "Update Dux Software Depot with the rest": "A Dux Software Depot frissítése a többivel",
+    "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "Az új verzió a frissítés végén települ, majd a shell újraindul. Kikapcsolva az ablakban kínáljuk fel.",
+    "It is offered again at the next check.": "A következő ellenőrzéskor újra felajánljuk.",
+    "Updated to %1": "Frissítve erre: %1",
+    "This updater. It installs last, then the shell restarts.": "Ez a frissítő. Utolsóként települ, majd a shell újraindul."
 }

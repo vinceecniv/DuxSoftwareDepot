@@ -822,7 +822,15 @@ Item {
         _firmwareItems = firmwareItems;
         // Plugins join a full run, like AppImages, and stay out of a run that
         // was asked for a specific list of Flatpaks
-        const pluginItems = (options.plugins !== false && !explicitFlatpak) ? (pluginUpdates || []).slice() : [];
+        const pluginItems = (options.plugins !== false && !explicitFlatpak) ? (pluginUpdates || []).filter(p => p.self !== true) : [];
+        // This plugin itself is a row of the run but not a step of it: the
+        // shell reloads a plugin it sees updated, and this plugin is what runs
+        // the run. It is installed once the run is over and written down, by
+        // the core, followed by a shell restart (selfUpdateDue). A replay
+        // installs nothing.
+        const selfItem = (options.plugins !== false && !explicitFlatpak && !Backend.replaying) ? ((pluginUpdates || []).find(p => p.self === true) || null) : null;
+        _selfItem = selfItem;
+        selfUpdateDue = false;
         _wantPlugins = pluginItems.length > 0;
         _pluginItems = pluginItems;
         _pluginsDone = 0;
@@ -835,7 +843,7 @@ Item {
         _snapItems = snapItems;
         _snapDownloading = false;
 
-        if (!_wantDnf && !_wantFlatpak && !_wantFirmware && !_wantShell && !_wantAur && !_wantAppimage && !_wantPlugins && !_wantBrew && !_wantSnap)
+        if (!_wantDnf && !_wantFlatpak && !_wantFirmware && !_wantShell && !_wantAur && !_wantAppimage && !_wantPlugins && !_wantBrew && !_wantSnap && !selfItem)
             return;
 
         _dnfDone = !_wantDnf;
@@ -996,6 +1004,18 @@ Item {
             });
             plannedCount++;
         }
+        if (selfItem) {
+            states["plugin/" + selfItem.name] = {
+                status: "pending",
+                fraction: 0,
+                detail: Tr.t("runs last · restarts the shell")
+            };
+            items.push({
+                pkg: selfItem,
+                key: "plugin/" + selfItem.name
+            });
+            plannedCount++;
+        }
         const shellMap = {};
         for (const pkg of shellPkgs) {
             const base = _stripArch(pkg.name);
@@ -1095,6 +1115,41 @@ Item {
     // else's update run.
     property var _pluginItems: []
     property int _pluginIndex: 0
+    // Whether this run has anything left to download. The download line
+    // compares bytes against an estimate made before the run, and that is an
+    // upper bound (the cache, deltas, what a Flatpak already has), so it never
+    // reached its end; this is what tells it the downloading is over. The
+    // passes in the order they run, each with whether it is downloading now.
+    readonly property bool downloadsDone: {
+        if (!running)
+            return false;
+        const order = {
+            "starting": 0,
+            "dnf-download": 1,
+            "dnf-transaction": 2,
+            "dnf-install": 2,
+            "dnf-finishing": 2,
+            "flatpak": 3,
+            "appimage": 4,
+            "firmware": 5,
+            "snap": 6,
+            "brew": 7,
+            "plugins": 8,
+            "aur": 9,
+            "dms": 10
+        };
+        const at = order[phase] !== undefined ? order[phase] : 11;
+        const passes = [[_wantDnf, 1, phase === "dnf-download"], [_wantFlatpak, 3, _flatpakStillDownloading], [_wantAppimage, 4, _appimageDownloading], [_wantSnap, 6, _snapDownloading], [_wantShell, 10, _dnfStage < 2]];
+        return passes.every(p => !p[0] || at > p[1] || (at === p[1] && !p[2]));
+    }
+
+    // This plugin's own update, when the run carries it (see the run setup)
+    property var _selfItem: null
+    // Set when a run that carried it has ended: the core installs it now
+    property bool selfUpdateDue: false
+    // Read by the core before it offers the plugin's own update to a run: an
+    // engine from before this one would update it mid-run as any plugin
+    readonly property bool handlesSelfUpdate: true
 
     function _afterFirmware() {
         if (_wantSnap) {
@@ -2164,6 +2219,16 @@ Item {
         etaSeconds = -1;
         currentItem = "";
         currentDetail = "";
+        // Its row says it is on its way; the core installs it and restarts
+        if (_selfItem && finalPhase !== "cancelled") {
+            _setItem("plugin/" + _selfItem.name, {
+                status: "done",
+                fraction: 1,
+                detail: Tr.t("runs last · restarts the shell")
+            });
+            completedCount++;
+            selfUpdateDue = true;
+        }
         if (finalPhase === "done" && failedCount === 0)
             overallFraction = 1;
         if (finalPhase === "done" && _startVerification())

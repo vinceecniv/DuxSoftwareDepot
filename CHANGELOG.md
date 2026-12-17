@@ -6,9 +6,9 @@ in-app when the plugin offers its own update.
 ## Unreleased
 
 - **Updates in the island.** On DMS 2.2 and later, a running update shows
-  in the island as a live activity: the phase, the detail line, the
-  percentage and a progress bar, with a Details button that opens the
-  window. When the run ends, it says how it went; when the run asks for a
+  in the island as a live activity: the app's mark in motion, the phase
+  and the detail line. Opened, it shows the percentage on a wavy progress
+  line and a Details button that opens the window. When the run ends, it says how it went; when the run asks for a
   restart, it offers one (press twice to confirm). It stays in view where
   the popout cannot, such as while the password prompt is up. The island
   shows it when *Plugin activities* is on in its *Live activities*

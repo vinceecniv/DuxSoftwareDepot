@@ -415,6 +415,90 @@ PluginComponent {
     // only this file, so a new sibling file could not be found (#42). Inside,
     // `root` is the core, as it was the widget before; what is only the
     // widget's (its popout, its bar) is reached through `owner`.
+    // The app's mark drawn from its three shapes, as in
+    // assets/icons/dux-software-depot-*.svg, so a run can set them moving: one
+    // after the other they dip and spring back, the tall block first, then the
+    // square, then the circle. At rest it is the icon.
+    component IslandMark: Item {
+        id: mark
+
+        property bool moving: false
+        readonly property real u: width / 512
+        readonly property var colors: Theme.isLightMode ? ["#5D3A66", "#7C5488", "#E8A852"] : ["#EBDDF5", "#BFA3D2", "#E8A852"]
+
+        Repeater {
+            // x, y, width, height, radius on the 512 grid of the svg
+            model: [[56, 56, 176, 400, 52], [280, 56, 176, 176, 52], [280, 280, 176, 176, 88]]
+
+            Rectangle {
+                id: shape
+
+                required property var modelData
+                required property int index
+
+                x: shape.modelData[0] * mark.u
+                y: shape.modelData[1] * mark.u
+                width: shape.modelData[2] * mark.u
+                height: shape.modelData[3] * mark.u
+                radius: shape.modelData[4] * mark.u
+                color: mark.colors[shape.index]
+                antialiasing: true
+
+                SequentialAnimation {
+                    running: mark.moving
+                    loops: Animation.Infinite
+                    onRunningChanged: {
+                        if (!running) {
+                            shape.scale = 1;
+                            shape.opacity = 1;
+                        }
+                    }
+
+                    PauseAnimation {
+                        duration: shape.index * 170
+                    }
+                    ParallelAnimation {
+                        NumberAnimation {
+                            target: shape
+                            property: "scale"
+                            to: 0.7
+                            duration: 300
+                            easing.type: Easing.InOutSine
+                        }
+                        NumberAnimation {
+                            target: shape
+                            property: "opacity"
+                            to: 0.55
+                            duration: 300
+                            easing.type: Easing.InOutSine
+                        }
+                    }
+                    ParallelAnimation {
+                        NumberAnimation {
+                            target: shape
+                            property: "scale"
+                            to: 1
+                            duration: 420
+                            easing.type: Easing.OutBack
+                            easing.overshoot: 2.2
+                        }
+                        NumberAnimation {
+                            target: shape
+                            property: "opacity"
+                            to: 1
+                            duration: 420
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    // The three together take one beat, then rest
+                    PauseAnimation {
+                        duration: 1600 - shape.index * 170 - 720
+                    }
+                }
+            }
+        }
+    }
+
     component UpdaterCore: Item {
         id: root
 
@@ -433,6 +517,7 @@ PluginComponent {
         // The next copy builds a new core when this one goes, with the copy
         // that built it (monitor unplugged, bar removed)
         Component.onDestruction: {
+            _islandUnregister();
             if (typeof PluginService.getGlobalVar === "function" && PluginService.getGlobalVar("dankSoftwareDepot", "core", null) === root)
                 PluginService.setGlobalVar("dankSoftwareDepot", "core", null);
         }
@@ -1275,10 +1360,10 @@ PluginComponent {
                 subtitle: detail,
                 value: Math.round(fraction * 100) + "%",
                 progress: fraction,
-                icon: "sync",
-                iconAnimation: "spin",
+                // What a shell without our renderer shows; ours draws the mark
+                icon: "deployed_code_update",
+                iconAnimation: "pulse",
                 persistent: true,
-                clickAction: "open",
                 actions: [
                     {
                         id: "open",
@@ -1311,7 +1396,6 @@ PluginComponent {
                 icon: failed ? "error" : (issues ? "warning" : "check_circle"),
                 severity: failed ? "error" : (issues ? "warning" : ""),
                 duration: _islandResultMs,
-                clickAction: "open",
                 actions: actions
             };
         }
@@ -1399,6 +1483,197 @@ PluginComponent {
                     root.requestReboot();
                 }
             }
+        }
+
+        // ── How the island draws it ─────────────────────────────────────────────
+        // The island's own face, with two things of ours: the app's mark in
+        // motion while the run goes, and the wavy progress line the Install tab
+        // and the run dashboard use. The Loader that hosts each Component
+        // carries the activity and the island's state; the item reaches it as
+        // its parent.
+        Component {
+            id: islandIconComponent
+
+            Item {
+                id: islandIcon
+
+                readonly property Item host: parent
+                readonly property var activity: host ? host.activity : null
+                readonly property bool running: !!activity && activity.progress >= 0
+
+                anchors.fill: parent
+
+                IslandMark {
+                    anchors.centerIn: parent
+                    visible: islandIcon.running
+                    width: islandIcon.host ? islandIcon.host.iconSize : 20
+                    height: width
+                    moving: visible && !!islandIcon.host && islandIcon.host.motionEnabled
+                }
+
+                DIcon {
+                    anchors.centerIn: parent
+                    visible: !islandIcon.running
+                    name: islandIcon.activity ? islandIcon.activity.icon : "check_circle"
+                    size: islandIcon.host ? islandIcon.host.iconSize : 20
+                    color: islandIcon.host ? islandIcon.host.foreground : Theme.surfaceText
+                    filled: true
+                }
+            }
+        }
+
+        Component {
+            id: islandExpandedComponent
+
+            Item {
+                id: face
+
+                readonly property Item host: parent
+                readonly property var activity: host ? host.activity : null
+                readonly property color fg: host ? host.foreground : Theme.surfaceText
+                readonly property real inset: host ? host.contentInset : Theme.spacingL
+                readonly property bool running: !!activity && activity.progress >= 0
+
+                implicitWidth: host && host.controller ? host.controller.mediaCompactMaxLength : 360
+                implicitHeight: faceColumn.implicitHeight + inset * 2
+
+                ColumnLayout {
+                    id: faceColumn
+
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: face.inset
+                    spacing: Theme.spacingM
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: Theme.spacingM
+
+                        Item {
+                            Layout.preferredWidth: Theme.iconSizeLarge
+                            Layout.preferredHeight: Theme.iconSizeLarge
+
+                            IslandMark {
+                                anchors.centerIn: parent
+                                visible: face.running
+                                width: Theme.iconSizeLarge - Theme.spacingXS
+                                height: width
+                                moving: visible && !!face.host && face.host.motionEnabled
+                            }
+
+                            DIcon {
+                                anchors.centerIn: parent
+                                visible: !face.running
+                                name: face.activity ? face.activity.icon : "check_circle"
+                                size: Theme.iconSizeMedium
+                                color: face.activity && face.activity.severity === "error" ? Theme.error : (face.activity && face.activity.severity === "warning" ? Theme.warning : face.fg)
+                                filled: true
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingXXS
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: face.activity ? face.activity.title : ""
+                                textFormat: Text.PlainText
+                                color: face.fg
+                                font.pixelSize: Theme.fontSizeMedium
+                                font.weight: Theme.fontWeightMedium
+                                elide: Text.ElideRight
+                            }
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                visible: text !== ""
+                                text: face.activity ? face.activity.subtitle : ""
+                                textFormat: Text.PlainText
+                                color: face.fg
+                                opacity: 0.75
+                                font.pixelSize: Theme.fontSizeSmall
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        DActionButton {
+                            Layout.alignment: Qt.AlignVCenter
+                            iconName: "close"
+                            iconColor: face.fg
+                            onClicked: {
+                                if (face.host)
+                                    face.host.close();
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: face.running
+                        spacing: Theme.spacingM
+
+                        M3WaveProgress {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 18
+                            value: face.activity ? Math.max(0, face.activity.progress) : 0
+                            isPlaying: visible && !!face.host && face.host.motionEnabled
+                            trackColor: Theme.withAlpha(face.fg, 0.2)
+                        }
+
+                        StyledText {
+                            text: face.activity ? face.activity.value : ""
+                            color: face.fg
+                            font.pixelSize: Theme.fontSizeMedium
+                            font.weight: Theme.fontWeightMedium
+                        }
+                    }
+
+                    Flow {
+                        id: faceActions
+
+                        Layout.fillWidth: true
+                        visible: !!face.activity && face.activity.actions.length > 0
+                        spacing: Theme.spacingS
+
+                        Repeater {
+                            model: face.activity ? face.activity.actions : []
+
+                            DButton {
+                                required property var modelData
+
+                                buttonHeight: face.host ? face.host.actionHeight : 32
+                                enabled: modelData.enabled !== false && !modelData.pending
+                                backgroundColor: modelData.role === "primary" ? Theme.primary : Theme.withAlpha(face.fg, 0.12)
+                                textColor: modelData.role === "primary" ? Theme.onPrimary : face.fg
+                                text: modelData.label
+                                onClicked: {
+                                    if (root._island && face.activity)
+                                        root._island.invoke(face.activity.source, face.activity.id, modelData.id);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        function _islandRegister() {
+            if (_island && typeof _island.registerRenderer === "function")
+                _island.registerRenderer(_islandSource, null, islandExpandedComponent, islandIconComponent);
+        }
+
+        // Only this core's own: after a reload the new core may have
+        // registered already
+        function _islandUnregister() {
+            if (!_island || typeof _island.registerRenderer !== "function")
+                return;
+            const current = (_island.renderers || {})[_islandSource];
+            if (current && current.expanded === islandExpandedComponent)
+                _island.registerRenderer(_islandSource, null, null, null);
         }
 
         // ── Reboot recommendation ───────────────────────────────────────────────
@@ -3211,6 +3486,7 @@ PluginComponent {
         }
 
         Component.onCompleted: {
+            _islandRegister();
             _announceShellRestart();
             if (pendingUpdates.length > 0)
                 store.refresh(pendingUpdates);

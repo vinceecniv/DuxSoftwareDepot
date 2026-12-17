@@ -13,6 +13,11 @@ in-app when the plugin offers its own update.
   the popout cannot, such as while the password prompt is up. The island
   shows it when *Plugin activities* is on in its *Live activities*
   settings; *Updates in the island* in the plugin's settings turns it off.
+- **The bar's count follows the run.** During a run the pill shows how
+  many updates are through, but system packages only counted once the
+  whole system step was over: it said 0/125 while they went in one by
+  one. It now counts each one as it is installed, as the dashboard's
+  tiles do.
 - **The popout's status line is in the shell's font.** The line under
   the title ("6 updates ready") was set in the system's generic
   monospace font, which on some systems is a Courier lookalike. It now

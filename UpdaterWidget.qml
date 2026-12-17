@@ -3616,9 +3616,22 @@ PluginComponent {
 
         // ── Bar pills ────────────────────────────────────────────────────────────
         readonly property bool _busy: SystemUpdateService.isChecking || engine.running
+        // Rows through so far. completedCount takes a system pass in one go at
+        // its end, so the pill stood at 0/125 while the packages went in one
+        // by one; the rows say so as it happens, as the dashboard's tiles do.
+        readonly property int _rowsThrough: {
+            const states = engine.itemStates || {};
+            let count = 0;
+            for (const key in states) {
+                const status = states[key] ? states[key].status : "";
+                if (status === "done" || status === "confirming")
+                    count++;
+            }
+            return count;
+        }
         readonly property string _pillText: {
             if (engine.running)
-                return engine.plannedCount > 0 ? engine.completedCount + "/" + engine.plannedCount : "";
+                return engine.plannedCount > 0 ? Math.min(engine.plannedCount, Math.max(engine.completedCount, _rowsThrough)) + "/" + engine.plannedCount : "";
             if (SystemUpdateService.isChecking)
                 return "";
             return root.effectiveCount.toString();

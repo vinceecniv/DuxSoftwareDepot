@@ -62,6 +62,41 @@ def metadata(root, tag):
         problems.append("plugin.json says %s, CHANGELOG.md has no '## %s — …' section" % (version, version))
     if tag and tag != "v" + version:
         problems.append("tag %s does not name plugin.json's version %s" % (tag, version))
+    if tag:
+        problems += notes_length(changelog, version)
+    return problems
+
+
+# Release notes are read in the update banner, so they stay short: a bold
+# title and one sentence per change (see CLAUDE.md). Checked only for the
+# release being made, so the older, longer sections do not block a push.
+BULLET_WORDS = 30
+OPENING_WORDS = 20
+
+
+def notes_length(changelog, version):
+    match = re.search(r"^## %s — .*?\n(.*?)(?=^## |\Z)" % re.escape(version), changelog, re.M | re.S)
+    if not match:
+        return []
+    problems, items, current = [], [], None
+    for line in match.group(1).splitlines():
+        bullet = re.match(r"^\s*[-*]\s+(.*)$", line)
+        if bullet:
+            current = ["bullet", bullet.group(1)]
+            items.append(current)
+        elif not line.strip():
+            current = None
+        elif current is None:
+            current = ["opening", line.strip()]
+            items.append(current)
+        else:
+            current[1] += " " + line.strip()
+    for kind, text in items:
+        words = len(re.sub(r"[*`]", "", text).split())
+        limit = BULLET_WORDS if kind == "bullet" else OPENING_WORDS
+        if words > limit:
+            problems.append("CHANGELOG %s: %s of %d words (at most %d): %s…" % (
+                version, "a bullet" if kind == "bullet" else "the opening line", words, limit, text[:60]))
     return problems
 
 

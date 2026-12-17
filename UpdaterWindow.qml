@@ -888,7 +888,11 @@ FloatingWindow {
     // body followed, the date stayed a light-mode grey on a dark card.
     property string selfUpdateMarkdown: ""
     property string selfUpdateLocalVersion: ""
-    readonly property string selfUpdateNotes: _changelogSince(selfUpdateMarkdown, selfUpdateLocalVersion)
+    readonly property string selfUpdateNotes: _changelogSince(selfUpdateMarkdown, selfUpdateLocalVersion, false)
+    // The banner opens on the titles alone: the full notes pushed the
+    // dashboard a screen down. "Show all" gives the rest; settings show it all.
+    readonly property string selfUpdateBrief: _changelogSince(selfUpdateMarkdown, selfUpdateLocalVersion, true)
+    property bool selfUpdateExpanded: false
     // Dismissed via the banner's X: stays hidden until a yet newer version
     // appears (persisted in pluginData)
     readonly property string selfUpdateDismissedVersion: (widgetRoot && widgetRoot.pluginData) ? (widgetRoot.pluginData.selfUpdateDismissedVersion || "") : ""
@@ -1019,18 +1023,38 @@ FloatingWindow {
     // wrapped at about 72 columns for reading in a terminal, so printing it
     // verbatim kept the lines short while the banner had twice that width to
     // give — and left **bold** standing as four asterisks.
-    function _changelogSince(md, local) {
+    //
+    // Brief keeps what a release leads with: its opening line, and of each
+    // point the bold title it starts with. A point without one stays whole;
+    // the points under a point are left out.
+    function _changelogSince(md, local, brief) {
         const lines = md.split("\n");
         const parts = [];
         let taking = false;
         let sections = 0;
         let para = "";
         let indented = false;
+        // A paragraph that is not a point (a release's opening line) gets no
+        // bullet: it says what the points below it are about
+        let isBullet = false;
 
         const flush = () => {
             if (para.trim() === "")
                 return;
-            parts.push("<div style=\"margin-left:" + (indented ? 26 : 12) + "px; margin-bottom:3px; text-indent:-10px\">• " + _notesInline(para.trim()) + "</div>");
+            let text = para.trim();
+            if (brief && isBullet && indented) {
+                para = "";
+                return;
+            }
+            if (brief && isBullet) {
+                const title = text.match(/^\*\*[^*]+\*\*/);
+                if (title)
+                    text = title[0];
+            }
+            if (isBullet)
+                parts.push("<div style=\"margin-left:" + (indented ? 26 : 12) + "px; margin-bottom:3px; text-indent:-10px\">• " + _notesInline(text) + "</div>");
+            else
+                parts.push("<div style=\"margin-bottom:5px\">" + _notesInline(text) + "</div>");
             para = "";
         };
 
@@ -1052,11 +1076,17 @@ FloatingWindow {
             if (bullet) {
                 flush();
                 indented = bullet[1].length >= 2;
+                isBullet = true;
                 para = bullet[2];
             } else if (line.trim() === "") {
                 flush();
             } else {
-                // A wrapped continuation of the bullet above
+                // A paragraph of its own after a blank line, or a wrapped
+                // continuation of the one above
+                if (para === "") {
+                    isBullet = false;
+                    indented = false;
+                }
                 para += (para === "" ? "" : " ") + line.trim();
             }
         }
@@ -1081,7 +1111,7 @@ FloatingWindow {
 
     // The inline marks the changelog actually uses
     function _notesInline(text) {
-        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<font face=\"" + Theme.monoFontFamily + "\">$1</font>").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?![*\w])/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<font face=\"" + Theme.monoFontFamily + "\">$1</font>").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
     }
 
     // How many releases the notes above cover, so a truncated banner is
@@ -5054,12 +5084,30 @@ FloatingWindow {
 
                         width: selfUpdateNotesView.width
                         textFormat: Text.RichText
-                        text: win.selfUpdateNotes
+                        text: win.selfUpdateExpanded ? win.selfUpdateNotes : win.selfUpdateBrief
                         // Release notes are read, not glanced at, and this is
                         // the one banner people are asked to act on
                         font.pixelSize: Theme.fontSizeMedium
                         color: Theme.surfaceVariantText
                         wrapMode: Text.WordWrap
+                    }
+                }
+
+                StyledText {
+                    visible: win.selfUpdateBrief !== win.selfUpdateNotes
+                    text: win.selfUpdateExpanded ? Tr.t("Show less") : Tr.t("Show all")
+                    font.pixelSize: Theme.fontSizeSmall
+                    font.weight: Font.DemiBold
+                    color: Theme.primary
+
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            win.selfUpdateExpanded = !win.selfUpdateExpanded;
+                            selfUpdateNotesView.contentY = 0;
+                        }
                     }
                 }
             }

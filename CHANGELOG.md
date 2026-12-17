@@ -3,6 +3,15 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## Unreleased
+
+- **The update offer opens on the titles.** The banner announcing a new
+  version of the plugin showed every point of every release in full, and
+  pushed the dashboard a screen down. It now shows each release's opening
+  line and the titles of its points; *Show all* gives the rest. A
+  release's opening line no longer reads as one of its points, and
+  *italics* in the notes show as italics.
+
 ## 2.5.0 — 2026-12-17
 
 - **Updates in the island.** On DMS 2.2+, a running update and its

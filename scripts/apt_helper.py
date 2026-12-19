@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """apt/dpkg transactions through python-apt, emitting the NDJSON event
-protocol documented in PROTOCOL.md — the Debian counterpart of
+protocol documented in docs/PROTOCOL.md — the Debian counterpart of
 rpm_helper.py.
 
 Usage: apt_helper.py <install|remove|upgrade|downgrade|plan|selftest> <spec>...

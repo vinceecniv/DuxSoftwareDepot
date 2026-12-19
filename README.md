@@ -63,7 +63,7 @@ packages without a terminal* runs paru or yay in the background instead, without
 that review. `-git` packages are included once devel is on in your helper
 (`yay -Y --devel --save`, or `Devel` in `paru.conf`).
 
-[PROTOCOL.md](PROTOCOL.md) has the differences per backend.
+[PROTOCOL.md](docs/PROTOCOL.md) has the differences per backend.
 
 ## Updates
 
@@ -311,7 +311,7 @@ run in `~/.local/share/dankSoftwareDepot/editions`.
 
 ## Development
 
-[DEVELOPMENT.md](DEVELOPMENT.md) covers the architecture, the checks, and how to
+[DEVELOPMENT.md](docs/DEVELOPMENT.md) covers the architecture, the checks, and how to
 record an update run and play it back.
 
 ## License

@@ -191,7 +191,7 @@ PluginComponent {
     // only this file when the plugin updates in place, and keeps the folder
     // as it saw it at startup, so a QML file new in an update "is not a
     // type" until the shell restarts — which kept the whole widget from
-    // loading after the update to 1.8 (issue #42). See DEVELOPMENT.md.
+    // loading after the update to 1.8 (issue #42). See docs/DEVELOPMENT.md.
     component FedoraUpgradeJob: Item {
         id: upgrade
 

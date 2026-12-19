@@ -6,9 +6,9 @@ import qs.Services
 
 // The package-backend seam: every entry point that is specific to the
 // system package manager, in one place. The transaction helpers speak the
-// protocol in PROTOCOL.md; which one runs is decided by the detected
+// protocol in docs/PROTOCOL.md; which one runs is decided by the detected
 // distro family. The metadata layer (search, sizes, changelogs, holds,
-// dashboard) is still dnf/Fedora-specific — see PROTOCOL.md's porting
+// dashboard) is still dnf/Fedora-specific — see docs/PROTOCOL.md's porting
 // inventory.
 Item {
     id: backend

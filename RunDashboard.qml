@@ -18,7 +18,7 @@ import qs.Widgets
 // the user's language over facts; nothing is generated.
 //
 // Used by UpdaterWindow only. The widget does not instantiate it, so an
-// update in place that adds it does not break the widget (DEVELOPMENT.md).
+// update in place that adds it does not break the widget (docs/DEVELOPMENT.md).
 Item {
     id: dash
 

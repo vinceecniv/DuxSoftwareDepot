@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build and install AUR packages through paru or yay with no terminal,
-emitting a small subset of the NDJSON event protocol (see PROTOCOL.md).
+emitting a small subset of the NDJSON event protocol (see docs/PROTOCOL.md).
 
 Usage: aur_helper.py [--use-sudo] <name>...
 

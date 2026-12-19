@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """pacman/libalpm transactions through pyalpm, emitting the NDJSON event
-protocol documented in PROTOCOL.md — the Arch counterpart of
+protocol documented in docs/PROTOCOL.md — the Arch counterpart of
 rpm_helper.py.
 
 Usage: pacman_helper.py [--via-sudo] <install|remove|upgrade|plan|selftest> <name>...

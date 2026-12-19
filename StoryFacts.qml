@@ -8,7 +8,7 @@ import qs.Common
 // the bar popout (PopoutDashboard.qml), so the two always say the same.
 //
 // Not used by the widget file itself: an update in place that adds it then
-// leaves the widget loading (DEVELOPMENT.md, scripts/test_hot_update.py).
+// leaves the widget loading (docs/DEVELOPMENT.md, scripts/test_hot_update.py).
 QtObject {
     id: facts
 

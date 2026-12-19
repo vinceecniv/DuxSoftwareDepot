@@ -3,7 +3,7 @@
 
 Nothing in the updater window is drawn from the system directly. Every phase,
 every row, every byte counter and every error comes from the newline-delimited
-JSON a helper writes on stdout (see PROTOCOL.md), so a recording of those
+JSON a helper writes on stdout (see docs/PROTOCOL.md), so a recording of those
 streams is a recording of everything the window can show. Playing one back
 puts the entire interface through a real run — the same rows, the same
 ordering, the same pauses — without root, without a network, and without

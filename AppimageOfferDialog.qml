@@ -500,7 +500,7 @@ Item {
                 // button into a pill (Ui.buttonFill has the emphasis rules).
                 Rectangle {
                     id: cancelBtn
-                    width: cancelRow.implicitWidth + 24
+                    Layout.preferredWidth: cancelRow.implicitWidth + 24
                     height: 32
                     property bool isHovered: cancelMa.containsMouse
 
@@ -554,7 +554,7 @@ Item {
                     // Only a file that has been read as an AppImage
                     visible: dialog.fileKind === "appimage" && dialog.info !== null
                     readonly property bool btnEnabled: !dialog.launching
-                    width: runRow.implicitWidth + 24
+                    Layout.preferredWidth: runRow.implicitWidth + 24
                     height: 32
                     property bool isHovered: runMa.containsMouse && btnEnabled
 
@@ -608,7 +608,7 @@ Item {
                 Rectangle {
                     id: acceptBtn
                     readonly property bool btnEnabled: dialog.source.trim() !== "" && !dialog.inspecting && !dialog.failed && !dialog.busy && !dialog.nothingToDo
-                    width: acceptRow.implicitWidth + 24
+                    Layout.preferredWidth: acceptRow.implicitWidth + 24
                     height: 32
                     property bool isHovered: acceptMa.containsMouse && btnEnabled
 

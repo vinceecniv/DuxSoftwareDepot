@@ -990,5 +990,7 @@
     "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "Een nieuwe versie wordt aan het eind van een update-run geïnstalleerd, waarna de shell herstart. Uit: dan wordt hij in het venster aangeboden.",
     "It is offered again at the next check.": "Bij de volgende controle wordt hij opnieuw aangeboden.",
     "Updated to %1": "Bijgewerkt naar %1",
-    "This updater. It installs last, then the shell restarts.": "Deze updater. Hij wordt als laatste geïnstalleerd, daarna herstart de shell."
+    "This updater. It installs last, then the shell restarts.": "Deze updater. Hij wordt als laatste geïnstalleerd, daarna herstart de shell.",
+    "Run": "Uitvoeren",
+    "That AppImage could not be started.": "Die AppImage kon niet worden gestart."
 }

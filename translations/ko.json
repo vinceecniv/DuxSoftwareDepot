@@ -990,5 +990,7 @@
     "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "새 버전은 업데이트가 끝날 때 설치되고 셸이 다시 시작됩니다. 끄면 대신 창에서 안내합니다.",
     "It is offered again at the next check.": "다음 확인 때 다시 안내됩니다.",
     "Updated to %1": "%1(으)로 업데이트됨",
-    "This updater. It installs last, then the shell restarts.": "이 업데이터입니다. 마지막에 설치되고 셸이 다시 시작됩니다."
+    "This updater. It installs last, then the shell restarts.": "이 업데이터입니다. 마지막에 설치되고 셸이 다시 시작됩니다.",
+    "Run": "실행",
+    "That AppImage could not be started.": "그 AppImage를 시작할 수 없습니다."
 }

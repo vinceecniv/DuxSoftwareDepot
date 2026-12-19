@@ -7,9 +7,10 @@ import qs.Modals.FileBrowser
 import qs.DCommon.Widgets
 import qs.Widgets
 
-// Installing an AppImage from a file, asked in one place — and a Flatpak
-// file too, since the file manager and the picker hand over whatever they
-// are given (#41). What the file is comes from its bytes, not its name.
+// Installing an AppImage from a file, or just running it, asked in one
+// place — and a Flatpak file too, since the file manager and the picker hand
+// over whatever they are given (#41). What the file is comes from its bytes,
+// not its name.
 Item {
     id: dialog
 
@@ -34,6 +35,8 @@ Item {
     property bool inspecting: false
     property bool failed: false
     property bool busy: false          // an install this dialog started
+    property bool launching: false     // Run was pressed, outcome not known yet
+    property bool runFailed: false
     // "flatpak" once appimage.py has said the file is a bundle or a
     // .flatpakref; it is then read and installed by flatpak_helper.py
     property string fileKind: ""
@@ -63,6 +66,7 @@ Item {
         source = "";
         info = null;
         failed = false;
+        runFailed = false;
         fileKind = "";
         closeTimer.stop();
         animActive = true;
@@ -75,6 +79,7 @@ Item {
         sourceField.text = path;
         info = null;
         failed = false;
+        runFailed = false;
         closeTimer.stop();
         animActive = true;
         inspect();
@@ -116,6 +121,18 @@ Item {
         else
             dialog.installRequested(["--install", target, (info && info.name) ? info.name : ""], label);
         dialog.close();
+    }
+
+    // Starts the file where it is and installs nothing. The window stays until
+    // the app is up, so a failure has somewhere to be said.
+    function runFile() {
+        if (fileKind !== "appimage" || !info || runProc.running)
+            return;
+        runFailed = false;
+        launching = true;
+        runProc.path = info.path;
+        runProc.command = [Backend.python, scriptPath, "--run", info.path];
+        runProc.running = true;
     }
 
     // Only a local file can be looked into; a URL is a download first and an
@@ -175,6 +192,31 @@ Item {
             dialog.inspecting = false;
             if (dialog.info === null)
                 dialog.failed = true;
+        }
+    }
+
+    Process {
+        id: runProc
+
+        property string path: ""
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let ok = false;
+                try {
+                    ok = JSON.parse(text).ok === true;
+                } catch (e) {
+                    ok = false;
+                }
+                dialog.launching = false;
+                // Another file may have been picked in the meantime
+                if (!dialog.info || dialog.info.path !== runProc.path)
+                    return;
+                if (ok)
+                    dialog.close();
+                else
+                    dialog.runFailed = true;
+            }
         }
     }
 
@@ -325,6 +367,7 @@ Item {
                         dialog.source = text;
                         dialog.info = null;
                         dialog.failed = false;
+                        dialog.runFailed = false;
                         dialog.fileKind = "";
                         inspectDebounce.restart();
                     }
@@ -414,6 +457,8 @@ Item {
                             text: {
                                 if (!dialog.info)
                                     return "";
+                                if (dialog.runFailed)
+                                    return Tr.t("That AppImage could not be started.");
                                 const size = dialog.formatBytes(dialog.info.sizeBytes);
                                 let line;
                                 if (dialog.isFlatpak) {
@@ -434,7 +479,7 @@ Item {
                                 return size !== "" ? line + " · " + size : line;
                             }
                             font.pixelSize: Theme.fontSizeSmall
-                            color: Theme.surfaceVariantText
+                            color: dialog.runFailed ? Theme.error : Theme.surfaceVariantText
                             wrapMode: Text.WordWrap
                         }
                     }
@@ -501,6 +546,62 @@ Item {
                         cursorShape: Qt.PointingHandCursor
                         onPressed: (m) => cancelRip.trigger(m.x, m.y)
                         onClicked: dialog.close()
+                    }
+                }
+
+                Rectangle {
+                    id: runBtn
+                    // Only a file that has been read as an AppImage
+                    visible: dialog.fileKind === "appimage" && dialog.info !== null
+                    readonly property bool btnEnabled: !dialog.launching
+                    width: runRow.implicitWidth + 24
+                    height: 32
+                    property bool isHovered: runMa.containsMouse && btnEnabled
+
+                    radius: runMa.pressed ? (height / 2) : Theme.cornerRadius
+                    Behavior on radius { NumberAnimation { duration: Theme.extraLongDuration; easing.type: Easing.OutExpo } }
+
+                    color: Ui.buttonFill("tonal", isHovered)
+                    Behavior on color { ColorAnimation { duration: Theme.mediumDuration } }
+
+                    scale: runMa.pressed ? 0.94 : 1.0
+                    opacity: btnEnabled ? 1.0 : 0.5
+                    Behavior on scale { NumberAnimation { duration: Theme.mediumDuration; easing.type: Easing.OutBack } }
+
+                    DRipple {
+                        id: runRip
+                        anchors.fill: parent
+                        cornerRadius: parent.radius
+                        rippleColor: Ui.buttonInk("tonal")
+                    }
+
+                    RowLayout {
+                        id: runRow
+                        anchors.centerIn: parent
+                        spacing: 6
+
+                        DIcon {
+                            name: "launch"
+                            size: 14
+                            color: Ui.buttonInk("tonal")
+                        }
+
+                        StyledText {
+                            text: Tr.t("Run")
+                            font.pixelSize: Theme.fontSizeSmall
+                            font.weight: Font.Medium
+                            color: Ui.buttonInk("tonal")
+                        }
+                    }
+
+                    MouseArea {
+                        id: runMa
+                        anchors.fill: parent
+                        enabled: runBtn.btnEnabled
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onPressed: (m) => runRip.trigger(m.x, m.y)
+                        onClicked: dialog.runFile()
                     }
                 }
 

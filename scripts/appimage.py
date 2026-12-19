@@ -19,6 +19,7 @@ Modes:
                                    would replace, without installing (JSON);
                                    a Flatpak bundle or .flatpakref is named as
                                    such, for flatpak_helper.py to take over
+  --run <path>                     start a file where it is, installing nothing (JSON)
   --replace <id> <path>            put this file in place of a registered app
   --handler-status                 are we the default for .appimage? (JSON)
   --handler-set / --handler-clear  become that default, or stop being it
@@ -850,7 +851,7 @@ def run_inspect(path):
         return
 
     # Read, not run: the file stays exactly as it was found, executable bit
-    # and all, and none of its code executes before someone presses Install
+    # and all, and none of its code executes before someone presses Install or Run
     stem = re.sub(r"\.appimage$", "", os.path.basename(src), flags=re.I)
     meta = extract_metadata(src, slugify(stem) or "unknown")
 
@@ -867,6 +868,43 @@ def run_inspect(path):
         "executable": os.access(src, os.X_OK),
         "installed": match,
     }, sys.stdout)
+
+
+# How long a started AppImage is watched for an immediate failure, such as a
+# missing FUSE library or a build for another architecture
+RUN_GRACE = 1.5
+
+
+def run_file(path):
+    """Start an AppImage from where it is: no copy, no desktop entry, no
+    record. Only the owner's executable bit is added, when it is missing."""
+    src = os.path.abspath(os.path.expanduser(path))
+    if not os.path.isfile(src):
+        json.dump({"ok": False, "error": "file not found: " + src}, sys.stdout)
+        return
+    kind = file_kind(src)
+    if kind != "appimage":
+        json.dump({"ok": False, "error": not_an_appimage(src, kind)}, sys.stdout)
+        return
+    try:
+        if not os.access(src, os.X_OK):
+            os.chmod(src, os.stat(src).st_mode | stat.S_IXUSR)
+        # A session of its own, and none of our pipes: the app outlives this
+        # helper and the window that asked for it
+        proc = subprocess.Popen([src], cwd=os.path.expanduser("~"), start_new_session=True,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+    except OSError as exc:
+        json.dump({"ok": False, "error": str(exc)}, sys.stdout)
+        return
+    try:
+        code = proc.wait(timeout=RUN_GRACE)
+    except subprocess.TimeoutExpired:
+        code = 0
+    if code != 0:
+        json.dump({"ok": False, "error": "exited with status %d" % code}, sys.stdout)
+        return
+    json.dump({"ok": True}, sys.stdout)
 
 
 def run_replace(app_id, path):
@@ -1059,6 +1097,8 @@ def main():
         run_set_repo(args[1], args[2] if len(args) >= 3 else "")
     elif mode == "--inspect" and len(args) >= 2:
         run_inspect(args[1])
+    elif mode == "--run" and len(args) >= 2:
+        run_file(args[1])
     elif mode == "--replace" and len(args) >= 3:
         run_replace(args[1], args[2])
     elif mode == "--handler-status":

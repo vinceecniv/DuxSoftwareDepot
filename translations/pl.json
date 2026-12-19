@@ -990,5 +990,7 @@
     "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "Nowa wersja instaluje się na końcu aktualizacji, po czym powłoka uruchamia się ponownie. Wyłączone: jest proponowana w oknie.",
     "It is offered again at the next check.": "Zostanie zaproponowana ponownie przy następnym sprawdzeniu.",
     "Updated to %1": "Zaktualizowano do %1",
-    "This updater. It installs last, then the shell restarts.": "Ten program do aktualizacji. Instaluje się na końcu, potem powłoka uruchamia się ponownie."
+    "This updater. It installs last, then the shell restarts.": "Ten program do aktualizacji. Instaluje się na końcu, potem powłoka uruchamia się ponownie.",
+    "Run": "Uruchom",
+    "That AppImage could not be started.": "Nie udało się uruchomić tego AppImage."
 }

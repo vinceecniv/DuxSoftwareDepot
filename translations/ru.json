@@ -990,5 +990,7 @@
     "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "Новая версия устанавливается в конце обновления, после чего оболочка перезапускается. Если выключено, она предлагается в окне.",
     "It is offered again at the next check.": "Она будет предложена снова при следующей проверке.",
     "Updated to %1": "Обновлено до %1",
-    "This updater. It installs last, then the shell restarts.": "Этот обновлятор. Он устанавливается последним, затем оболочка перезапускается."
+    "This updater. It installs last, then the shell restarts.": "Этот обновлятор. Он устанавливается последним, затем оболочка перезапускается.",
+    "Run": "Запустить",
+    "That AppImage could not be started.": "Не удалось запустить этот AppImage."
 }

@@ -990,5 +990,7 @@
     "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "Phiên bản mới được cài ở cuối lượt cập nhật, sau đó shell khởi động lại. Khi tắt, nó được đề xuất trong cửa sổ.",
     "It is offered again at the next check.": "Nó sẽ được đề xuất lại ở lần kiểm tra tiếp theo.",
     "Updated to %1": "Đã cập nhật lên %1",
-    "This updater. It installs last, then the shell restarts.": "Chính trình cập nhật này. Nó được cài sau cùng, rồi shell khởi động lại."
+    "This updater. It installs last, then the shell restarts.": "Chính trình cập nhật này. Nó được cài sau cùng, rồi shell khởi động lại.",
+    "Run": "Chạy",
+    "That AppImage could not be started.": "Không khởi động được AppImage đó."
 }

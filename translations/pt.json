@@ -990,5 +990,7 @@
     "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "Uma nova versão é instalada no fim de uma atualização e o shell reinicia. Desativado, é oferecida na janela.",
     "It is offered again at the next check.": "Será oferecida de novo na próxima verificação.",
     "Updated to %1": "Atualizado para %1",
-    "This updater. It installs last, then the shell restarts.": "Este atualizador. É instalado por último e depois o shell reinicia."
+    "This updater. It installs last, then the shell restarts.": "Este atualizador. É instalado por último e depois o shell reinicia.",
+    "Run": "Executar",
+    "That AppImage could not be started.": "Não foi possível iniciar esse AppImage."
 }

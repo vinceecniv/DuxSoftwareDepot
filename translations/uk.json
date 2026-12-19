@@ -990,5 +990,7 @@
     "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "Нова версія встановлюється наприкінці оновлення, після чого оболонка перезапускається. Якщо вимкнено, її пропонують у вікні.",
     "It is offered again at the next check.": "Її буде запропоновано знову під час наступної перевірки.",
     "Updated to %1": "Оновлено до %1",
-    "This updater. It installs last, then the shell restarts.": "Цей засіб оновлення. Він встановлюється останнім, потім оболонка перезапускається."
+    "This updater. It installs last, then the shell restarts.": "Цей засіб оновлення. Він встановлюється останнім, потім оболонка перезапускається.",
+    "Run": "Запустити",
+    "That AppImage could not be started.": "Не вдалося запустити цей AppImage."
 }

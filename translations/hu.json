@@ -990,5 +990,7 @@
     "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "Az új verzió a frissítés végén települ, majd a shell újraindul. Kikapcsolva az ablakban kínáljuk fel.",
     "It is offered again at the next check.": "A következő ellenőrzéskor újra felajánljuk.",
     "Updated to %1": "Frissítve erre: %1",
-    "This updater. It installs last, then the shell restarts.": "Ez a frissítő. Utolsóként települ, majd a shell újraindul."
+    "This updater. It installs last, then the shell restarts.": "Ez a frissítő. Utolsóként települ, majd a shell újraindul.",
+    "Run": "Futtatás",
+    "That AppImage could not be started.": "Ezt az AppImage-et nem sikerült elindítani."
 }

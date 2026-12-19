@@ -3,6 +3,11 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## Unreleased
+
+- **Run an AppImage without installing it.** The install dialog now has a
+  *Run* button. (#68)
+
 ## 2.6.0 — 2026-12-17
 
 - **Dux Software Depot updates with the rest.** It is a tile in the

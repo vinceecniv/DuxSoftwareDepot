@@ -187,7 +187,9 @@ life of one is handled here.
   and Flathub results
 - **Install one** from GitHub releases, a URL, or a file you already have. They
   land in `~/AppImages` — Gearlever's folder, and its setting is honoured
-- **Double-click a `.appimage`** and this window offers to install it, or to
+- **Or just run one**: *Run* starts the file where it is, without copying it or
+  adding it to your apps
+- **Double-click a `.appimage`** and this window offers to install it, run it, or
   replace the build you already have. A fresh download is never executable,
   which is exactly when double-clicking otherwise does nothing at all. This
   is a switch in the plugin settings, off until you turn it on

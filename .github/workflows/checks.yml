@@ -75,6 +75,9 @@ jobs:
       - name: AppImages are read, never run
         run: python3 scripts/test_appimage_squashfs.py
 
+      - name: Run starts an AppImage and installs nothing
+        run: python3 scripts/test_appimage_run.py
+
       - name: AppImage replaced outside the depot
         run: python3 scripts/test_appimage_updates.py
 

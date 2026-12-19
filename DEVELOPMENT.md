@@ -68,7 +68,7 @@ selectable would stop being a card you can click.
 | `scripts/pkg_backend.py` | Per-distro metadata backend (search, sizes, inventory, holds, changelogs); also which packages own a launchable desktop entry |
 | `scripts/flatpak_helper.py` | libflatpak transactions with exact byte progress, end-of-life detection, and installing a `.flatpak` bundle or `.flatpakref` |
 | `scripts/fedora_upgrade.py` | The next Fedora release: what upgrading involves (libdnf5, no root), `dnf5 system-upgrade download` as events, and whether an upgrade waits for its reboot |
-| `scripts/appimage.py` | AppImage catalog, install/replace/update/uninstall, GitHub update sources, folder scanning, the `.appimage` association |
+| `scripts/appimage.py` | AppImage catalog, run/install/replace/update/uninstall, GitHub update sources, folder scanning, the `.appimage` association |
 | `scripts/appimage_squashfs.py` | Reads the desktop entry and icon out of an AppImage's squashfs without running the image |
 | `scripts/repo_backend.py` | Software sources: repositories and Flatpak remotes, Copr, RPM Fusion, Flathub (dnf family only) |
 | `scripts/brew_helper.py` | Homebrew: installed, outdated, upgrade — per-formula events read out of brew's own prose |
@@ -88,7 +88,7 @@ managers stubbed: `check_translations.py` (the 15 catalogs against the QML),
 `test_arch_news.py`, `test_brew_helper.py`, `test_snap_helper.py` (against a
 stand-in snapd on a unix socket), `test_pacman_helper.py`, `test_pacman_command.py`, `test_aur_helper.py`, `test_edition.py`,
 `test_flatpak_helper.py`, `test_fedora_upgrade.py`, `test_simulate.py`,
-`test_appimage_squashfs.py`, `test_shell_portability.py` —
+`test_appimage_squashfs.py`, `test_appimage_run.py`, `test_shell_portability.py` —
 which reads every `sh -c` snippet in the QML for bash-only syntax, because
 `/bin/sh` is dash on Debian and Ubuntu and a bashism there produces no error,
 only wrong output — and `test_hot_update.py`, which holds the entry files to

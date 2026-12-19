@@ -990,5 +990,7 @@
     "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "新版本会在更新结束时安装，随后 Shell 重启。关闭时改为在窗口中提示。",
     "It is offered again at the next check.": "下次检查时会再次提示。",
     "Updated to %1": "已更新到 %1",
-    "This updater. It installs last, then the shell restarts.": "即本更新器。它最后安装，随后 Shell 重启。"
+    "This updater. It installs last, then the shell restarts.": "即本更新器。它最后安装，随后 Shell 重启。",
+    "Run": "运行",
+    "That AppImage could not be started.": "无法启动该 AppImage。"
 }

@@ -990,5 +990,7 @@
     "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "新しいバージョンは更新の最後にインストールされ、シェルが再起動します。オフにすると、代わりにウィンドウで案内されます。",
     "It is offered again at the next check.": "次回の確認で再度案内されます。",
     "Updated to %1": "%1 に更新しました",
-    "This updater. It installs last, then the shell restarts.": "このアップデーター本体です。最後にインストールされ、その後シェルが再起動します。"
+    "This updater. It installs last, then the shell restarts.": "このアップデーター本体です。最後にインストールされ、その後シェルが再起動します。",
+    "Run": "実行",
+    "That AppImage could not be started.": "その AppImage を起動できませんでした。"
 }

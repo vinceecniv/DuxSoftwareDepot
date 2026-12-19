@@ -990,5 +990,7 @@
     "A new version installs at the end of an update run, and the shell restarts. Off, it is offered in the window instead.": "En ny version installeras i slutet av en uppdatering och skalet startas om. Av: den erbjuds i fönstret i stället.",
     "It is offered again at the next check.": "Den erbjuds igen vid nästa kontroll.",
     "Updated to %1": "Uppdaterad till %1",
-    "This updater. It installs last, then the shell restarts.": "Den här uppdateraren. Den installeras sist, sedan startas skalet om."
+    "This updater. It installs last, then the shell restarts.": "Den här uppdateraren. Den installeras sist, sedan startas skalet om.",
+    "Run": "Kör",
+    "That AppImage could not be started.": "Den AppImage-filen gick inte att starta."
 }

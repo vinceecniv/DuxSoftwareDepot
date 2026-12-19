@@ -62,11 +62,13 @@ Item {
         written = [];
         unsettled = [];
         _steps = _plan();
+        window.widgetRoot.staged = true;
         _index = -1;
         running = true;
         status = "starting";
         _next();
-        return "started: " + _steps.filter(s => s.name).length + " shots";
+        // The popout is grabbed without its surface; the script paints it
+        return "started: " + _steps.filter(s => s.name).length + " shots, popout on " + Theme.readableSurface;
     }
 
     function _replay(name) {
@@ -101,7 +103,21 @@ Item {
         });
         // Enrichment starts on the package list changing, which happened
         // above; this waits for that answer, now in English
-        steps.push({ name: "updates", run: () => window.store.refresh(window.pendingUpdates), wait: 2500, until: settled });
+        steps.push({
+            name: "updates",
+            run: () => window.store.refresh(window.pendingUpdates),
+            wait: 4000,
+            until: () => settled() && window.widgetRoot.pendingEdition !== null && !window.widgetRoot.pendingFactsSettling
+                && !window.widgetRoot.editionNotesLoading && window.widgetRoot.notesProgress.active !== true
+        });
+        steps.push({
+            name: "popout",
+            run: () => window.widgetRoot.owner.triggerPopout(),
+            wait: 3000,
+            until: () => { const p = window.widgetRoot.popoutItem; return p && p.width > 0 && p.height > 100; },
+            grab: () => window.widgetRoot.popoutItem
+        });
+        steps.push({ run: () => window.widgetRoot.owner.closePopout(), wait: 600 });
         steps.push({
             name: "security-changelog",
             run: () => {
@@ -111,7 +127,10 @@ Item {
                 const rank = row => {
                     const adv = (window.widgetRoot ? window.widgetRoot.advisories : {})[window.store.stripArch(row.pkg.name)];
                     if (adv)
-                        return adv.severity === "Critical" ? 4 : adv.severity === "Important" ? 3 : 2;
+                        {
+                        const severity = String(adv.severity || "").toLowerCase();
+                        return severity === "critical" ? 4 : severity === "important" ? 3 : 2;
+                    }
                     const info = window.store.infoFor(row.pkg);
                     return info && info.icon ? 1 : 0;
                 };
@@ -170,7 +189,7 @@ Item {
                 wait: 2000,
                 until: () => {
                     const states = Object.values(window.engine.itemStates || {});
-                    return states.filter(s => s.status === "done").length >= 3 && states.some(s => s.status === "active");
+                    return window.widgetRoot.previewEdition !== null && states.filter(s => s.status === "done").length >= Math.max(3, states.length * 0.4) && states.some(s => s.status === "active");
                 }
             });
             steps.push({ run: () => window.engine.cancel(), wait: 1000, until: () => !window.engine.running });
@@ -233,21 +252,22 @@ Item {
             if (late)
                 director.unsettled = director.unsettled.concat([(step.name || "step " + (director._index + 1)) + ": " + director.snapshot()]);
             if (step.name)
-                director._grab(step.name);
+                director._grab(step.name, step.grab ? step.grab() : null);
             else
                 director._next();
         }
     }
 
-    function _grab(name) {
+    function _grab(name, item) {
         const path = _opts.out + "/" + name + ".png";
-        const ok = window.grabWindow(result => {
+        const done = result => {
             if (result.saveToFile(path))
                 director.written = director.written.concat([path]);
             else
                 console.warn("dankSoftwareDepot: screenshots: could not write", path);
             director._next();
-        });
+        };
+        const ok = item ? item.grabToImage(done) : window.grabWindow(done);
         if (!ok)
             _finish("failed: the window could not be grabbed (visible=" + window.visible + ")");
     }
@@ -264,6 +284,7 @@ Item {
         PluginService.savePluginData("dankSoftwareDepot", "simRecording", saved.simRecording || "");
         PluginService.savePluginData("dankSoftwareDepot", "simMode", saved.simMode || "");
         if (window) {
+            window.widgetRoot.staged = false;
             window.closeAllPopups();
             window.reloadTabs();
             window.openTab(0);

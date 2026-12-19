@@ -22,8 +22,8 @@ What it does, in order:
    rounded corners, shadow — into screenshots/ and screenshot.png.
 
 The run in progress is played from a real recording — the one with the most
-packages up to 50, unless --run names another; without one that shot is
-skipped.
+packages up to 50, unless --run names another. Without one it is staged from
+the demo list (`screenshots-run`).
 """
 import argparse
 import json
@@ -42,7 +42,7 @@ import simulate  # noqa: E402
 
 RECORDINGS = os.path.join(REPO, "recordings")
 DATA = os.path.expanduser("~/.local/share/dankSoftwareDepot")
-DEMO, EMPTY = "screenshots-demo", "screenshots-empty"
+DEMO, EMPTY, RUN = "screenshots-demo", "screenshots-empty", "screenshots-run"
 
 # The README's window: 883 × 938 inside a 40 px margin
 WINDOW_SIZE = (883, 938)
@@ -86,7 +86,7 @@ def build_recordings():
     quiet = open(os.devnull, "w")
     old, sys.stdout = sys.stdout, quiet
     try:
-        simulate.cmd_from_log(RECORDINGS, DEMO, log, 14, backend_name())
+        simulate.cmd_from_log(RECORDINGS, DEMO, log, 45, backend_name())
         simulate.cmd_begin(RECORDINGS, EMPTY, "[]")
     finally:
         sys.stdout = old
@@ -111,6 +111,64 @@ def best_run_recording():
     return max(candidates)[3] if candidates else ""
 
 
+def staged_run():
+    """A run over the demo list, for a machine that never recorded a real
+    one: the same packages, with download sizes estimated from what they take
+    up installed, three at a time, then installed one after another."""
+    directory = os.path.join(RECORDINGS, DEMO)
+    packages = simulate._read_meta(directory).get("packages") or []
+    with open(os.devnull, "w") as quiet:
+        old, sys.stdout = sys.stdout, quiet
+        try:
+            simulate.cmd_begin(RECORDINGS, RUN, json.dumps(packages))
+        finally:
+            sys.stdout = old
+    ops = []
+    for pkg in packages:
+        if pkg["repo"] != "system":
+            continue
+        name = pkg["name"].rsplit(".", 1)[0] if pkg["name"].endswith((".x86_64", ".aarch64", ".noarch", ".i686")) else pkg["name"]
+        size = 0
+        if shutil.which("rpm"):
+            out = subprocess.run(["rpm", "-q", "--qf", "%{SIZE}\n", name], capture_output=True, text=True).stdout.split()
+            size = int(out[0]) if out and out[0].isdigit() else 0
+        ops.append({"name": name, "evr": pkg["toVersion"], "action": "Upgrade",
+                    "downloadBytes": max(size * 3 // 10, 40_000), "installBytes": size})
+    if not ops:
+        return ""
+    total = sum(op["downloadBytes"] for op in ops)
+    events = [(0.2, {"event": "plan", "ops": ops, "totalDownloadBytes": total, "installDeltaBytes": 0})]
+    # Download: 30 seconds for everything, a small package at least half a one
+    lanes, steps = [0.5, 0.5, 0.5], 8
+    for op in ops:
+        lane = lanes.index(min(lanes))
+        start, took, size = lanes[lane], max(0.5, 90 * op["downloadBytes"] / total), op["downloadBytes"]
+        events.append((start, {"event": "op-start", "name": op["name"], "phase": "download", "bytesTotal": size}))
+        for i in range(1, steps + 1):
+            events.append((start + took * i / steps, {"event": "progress", "name": op["name"], "phase": "download",
+                                                      "percent": 100 * i // steps, "bytesTransferred": size * i // steps,
+                                                      "bytesTotal": size, "_add": size * i // steps - size * (i - 1) // steps}))
+        lanes[lane] = start + took
+        events.append((lanes[lane], {"event": "op-done", "name": op["name"], "phase": "download"}))
+    at = max(lanes) + 0.5
+    for index, op in enumerate(ops, 1):
+        events.append((at, {"event": "op-start", "name": op["name"], "phase": "install", "index": index, "total": len(ops)}))
+        for percent in (20, 45, 70, 90):
+            events.append((at + 4 * percent / 100, {"event": "progress", "name": op["name"], "phase": "install", "percent": percent}))
+        at += 4
+        events.append((at, {"event": "op-done", "name": op["name"], "phase": "install"}))
+    events.append((at + 1, {"event": "done", "ok": True, "failed": []}))
+    sent = 0
+    with open(os.path.join(RECORDINGS, RUN, "system.jsonl"), "w", encoding="utf-8") as out:
+        for when, event in sorted(events, key=lambda e: e[0]):
+            if "_add" in event:
+                sent += event.pop("_add")
+                event["totalTransferred"] = sent
+            out.write(json.dumps({"t": round(when, 3), "s": "out", "line": json.dumps(event)}) + "\n")
+        out.write(json.dumps({"t": round(at + 1.1, 3), "exit": 0}) + "\n")
+    return RUN
+
+
 def an_appimage():
     try:
         with open(os.path.join(DATA, "appimages.json")) as f:
@@ -121,6 +179,17 @@ def an_appimage():
         if os.path.isfile(app.get("file", "")):
             return app["file"]
     return ""
+
+
+def neutral_copy(path):
+    """The AppImage under a path that does not name whoever makes the
+    pictures; returns the copy and the directory to remove afterwards."""
+    directory = os.path.join(tempfile.gettempdir(), "downloads")
+    try:
+        os.mkdir(directory)
+    except FileExistsError:
+        directory = tempfile.mkdtemp(prefix="downloads-")
+    return shutil.copy(path, directory), directory
 
 
 # ── The window on niri ──────────────────────────────────────────────────────
@@ -190,11 +259,23 @@ def rounded_mask(size, radius):
     return big.resize(size, Image.LANCZOS)
 
 
-def frame(raw_path, out_path):
+def on_surface(shot, colour, scale):
+    """The popout's content on the popout's own surface, with its padding."""
+    from PIL import Image
+    pad = round(16 * scale)
+    card = Image.new("RGBA", (shot.width + 2 * pad, shot.height + 2 * pad), colour)
+    card.alpha_composite(shot, (pad, pad))
+    return card
+
+
+def frame(raw_path, out_path, scale, surface=None):
     from PIL import Image, ImageDraw, ImageFilter
     shot = Image.open(raw_path).convert("RGBA")
-    # A HiDPI output grabs at its device pixel ratio; the frame scales along
-    scale = shot.width / WINDOW_SIZE[0] if abs(shot.width - WINDOW_SIZE[0]) > 40 else 1.0
+    if surface:
+        shot = on_surface(shot, surface, scale)
+    # A HiDPI output grabs at its device pixel ratio; the frame scales along,
+    # and the result goes back to one pixel per pixel: every install of the
+    # plugin is a clone of this repository, pictures included
     margin, radius = round(MARGIN * scale), round(RADIUS * scale)
     w, h = shot.width + 2 * margin, shot.height + 2 * margin
     canvas = backdrop(w, h)
@@ -207,6 +288,8 @@ def frame(raw_path, out_path):
     canvas = Image.alpha_composite(canvas, shadow.filter(ImageFilter.GaussianBlur(round(14 * scale))))
     canvas.paste(shot, (margin, margin), rounded_mask(shot.size, radius))
     canvas.putalpha(rounded_mask((w, h), round(OUTER_RADIUS * scale)))
+    if scale != 1.0:
+        canvas = canvas.resize((round(w / scale), round(h / scale)), Image.LANCZOS)
     canvas.save(out_path, optimize=True)
 
 
@@ -229,7 +312,7 @@ def main():
         sys.exit("Pillow is needed for the framing (python3-pillow).")
 
     count = build_recordings()
-    run = args.run if args.run is not None else best_run_recording()
+    run = args.run if args.run is not None else best_run_recording() or staged_run()
     appimage = an_appimage()
     say(f"Updates tab: {count} packages from the action log")
     say(f"Run in progress: {run or 'no recording with a system stream — skipped'}")
@@ -247,9 +330,14 @@ def main():
     time.sleep(1.5)
     window = None if args.no_resize else niri_window()
     was = float_at_size(window) if window else None
+    copy_dir = ""
+    if appimage:
+        appimage, copy_dir = neutral_copy(appimage)
 
     def put_back():
         restore(was)
+        if copy_dir:
+            shutil.rmtree(copy_dir, ignore_errors=True)
         if mode_before in ("light", "dark") and mode_before != wanted:
             ipc("theme", mode_before)
 
@@ -278,8 +366,13 @@ def main():
     if not status.startswith("done"):
         sys.exit("Stopped: " + status)
     names = [f[:-4] for f in sorted(os.listdir(raw)) if f.endswith(".png")]
+    from PIL import Image
+    with Image.open(os.path.join(raw, "updates.png")) as shot:
+        ratio = shot.width / WINDOW_SIZE[0]
+    scale = ratio if abs(ratio - 1) > 0.05 else 1.0
+    surface = "#" + answer.rsplit("#", 1)[1][-6:]
     for name in names:
-        frame(os.path.join(raw, name + ".png"), target_for(name))
+        frame(os.path.join(raw, name + ".png"), target_for(name), scale, surface if name == "popout" else None)
         say(f"  {os.path.relpath(target_for(name), REPO)}")
     if args.keep_raw:
         say(f"Unframed shots kept in {raw}")

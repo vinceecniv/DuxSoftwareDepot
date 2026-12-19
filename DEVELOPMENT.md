@@ -225,7 +225,7 @@ Quickshell keeps the first handler registered for a target.
 ## Screenshots
 
 The README's pictures are made by the plugin itself, so they can be brought
-up to date in one command instead of thirteen sessions with a screenshot
+up to date in one command instead of fourteen sessions with a screenshot
 tool:
 
 ```sh
@@ -244,7 +244,7 @@ with the plugin enabled, and Pillow. What it does:
   as a replay so the Updates tab and its details popup have something to
   show; `screenshots-empty` gives the up-to-date dashboard. The run in
   progress plays a real recording: the one with the most packages up to 50,
-  or `--run NAME`.
+  or `--run NAME`; without one, a run staged from the demo list.
 - **Light mode and a fixed size.** The shell is switched to light mode and,
   on niri, the window floats at 883 × 938 for the duration; both go back
   afterwards. Elsewhere the window is shot at the size it has.
@@ -256,6 +256,8 @@ with the plugin enabled, and Pillow. What it does:
   QML (Quickshell creates it in C++, without a QML engine), so
   `UpdaterWindow.grabWindow` hangs every child under a stage item for the
   length of one grab.
+- **The popout** is opened from the bar and its content grabbed by itself;
+  the script paints the popout's surface under it.
 - **The frame** — the gradient the hand-made screenshots had, measured from
   them, rounded corners with transparency, a soft shadow — is added by the
   script, into `screenshots/` and `screenshot.png`.

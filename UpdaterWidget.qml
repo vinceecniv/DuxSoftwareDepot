@@ -147,7 +147,7 @@ PluginComponent {
             updaterWindow.visible = true;
     }
 
-    pillClickAction: root.pillOpensWindow ? (() => root.activatePill()) : null
+    pillClickAction: root.pillOpensWindow && !(root.core && root.core.staged === true) ? (() => root.activatePill()) : null
 
     // Right-click opens the window whatever a left click does: the popout
     // and the window are a click apart either way. DMS never calls this on
@@ -1725,7 +1725,15 @@ PluginComponent {
         // Set when a run updated core system components (kernel/systemd/glibc/…)
         // or firmware; cleared automatically after a reboot (boot id changes).
         property string _bootId: ""
+        // Set while the README's screenshots are made (ScreenshotDirector.qml):
+        // this machine's own restart notice stays out of them, and the pill
+        // opens the popout whatever a click on it is set to do
+        property bool staged: false
+        // The popout's content, while there is one, for those same screenshots
+        property var popoutItem: null
         readonly property bool rebootRecommended: {
+            if (staged)
+                return false;
             const flag = pluginData.rebootFlag;
             return !!(flag && flag.recommended && _bootId !== "" && flag.bootId === _bootId);
         }
@@ -3861,6 +3869,7 @@ PluginComponent {
 
             Column {
                 id: mainCol
+                Component.onCompleted: core.popoutItem = mainCol
                 width: parent.width
                 spacing: Theme.spacingM
                 topPadding: 0

@@ -1322,7 +1322,7 @@ PluginComponent {
         // From a popout's dashboard: the window, on a story's detail sheet
         // ("" the dashboard itself). A window from before openRunStory just opens.
         function openRunStory(storyId) {
-            updaterWindow.visible = true;
+            updaterWindow.activate();
             if (typeof updaterWindow.openRunStory === "function")
                 updaterWindow.openRunStory(storyId);
         }
@@ -4066,7 +4066,7 @@ PluginComponent {
                                     onPressed: (m) => openRip.trigger(m.x, m.y)
                                     onClicked: {
                                         root.closePopout();
-                                        updaterWindow.visible = true;
+                                        updaterWindow.activate();
                                     }
                                 }
                             }
@@ -4312,6 +4312,7 @@ PluginComponent {
                                     onPressed: (m) => dlRip.trigger(m.x, m.y)
                                     onClicked: {
                                         root.closePopout();
+                                        updaterWindow.activate();
                                         updaterWindow.openUpdateDetails({ pkg: compactRow.modelData }, compactRow.info);
                                     }
                                 }
@@ -4627,7 +4628,7 @@ PluginComponent {
                             onPressed: (m) => detailsRip.trigger(m.x, m.y)
                             onClicked: {
                                 root.closePopout();
-                                updaterWindow.visible = true;
+                                updaterWindow.activate();
                             }
                         }
 

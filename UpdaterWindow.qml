@@ -5,6 +5,7 @@ import QtQuick.Shapes
 import QtQuick.Window
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import qs.Common
 import qs.Services
 import qs.DCommon.Widgets
@@ -3257,8 +3258,14 @@ FloatingWindow {
     // window can never reopen. Resync on close.
     onClosed: visible = false
 
+    // Closes the window only when it is the one being used. Open on another
+    // workspace or behind something else, it is gone to instead: closing what
+    // is out of sight looks like the click did nothing.
     function toggle() {
-        visible = !visible;
+        if (visible && focused)
+            visible = false;
+        else
+            activate();
     }
 
     // Dashboard shows whenever nothing is actionable — including when only
@@ -3458,8 +3465,9 @@ FloatingWindow {
     // Opening an app that is already open should bring it to you, not appear
     // to do nothing because the window sits behind three others. A Wayland
     // window cannot raise itself and the window API has no call for it, so
-    // the compositor is asked instead; where we cannot ask, the surface is
-    // re-mapped, which every compositor treats as a window that just opened.
+    // the compositor is asked instead, which also switches to the workspace the
+    // window is on; where we cannot ask, the surface is re-mapped, which every
+    // compositor treats as a window that just opened.
     function activate() {
         if (!visible) {
             visible = true;
@@ -3478,6 +3486,11 @@ FloatingWindow {
         }
         if (CompositorService.isHyprland) {
             Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "title:^" + win.title + "$"]);
+            return;
+        }
+        const toplevel = Array.from(ToplevelManager.toplevels.values).find(t => t.title === win.title);
+        if (toplevel) {
+            toplevel.activate();
             return;
         }
         visible = false;

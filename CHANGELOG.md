@@ -7,6 +7,8 @@ in-app when the plugin offers its own update.
 
 - **Run an AppImage without installing it.** The install dialog now has a
   *Run* button. (#68)
+- **Opening the window goes to it** when it is already open on another
+  workspace.
 
 ## 2.6.0 — 2026-12-17
 

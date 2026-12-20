@@ -25,7 +25,9 @@ Modes:
   --handler-set / --handler-clear  become that default, or stop being it
   --handler-migrate                move an association from the pre-rename entry name
 """
+import datetime
 import glob
+import hashlib
 import json
 import os
 import re
@@ -351,6 +353,15 @@ def run_index():
 
 # ── Install / update mechanics ───────────────────────────────────────────────
 
+def _published(release):
+    """When a release came out, as a unix time; 0 when it does not say."""
+    try:
+        stamp = (release.get("published_at") or "").replace("Z", "+00:00")
+        return int(datetime.datetime.fromisoformat(stamp).timestamp())
+    except (ValueError, TypeError):
+        return 0
+
+
 def resolve_github_release(repo):
     """Latest release tag + AppImage asset URL for owner/repo."""
     release = http_json(f"https://api.github.com/repos/{repo}/releases/latest")
@@ -361,19 +372,56 @@ def resolve_github_release(repo):
     unwanted = re.compile(r"(aarch64|arm64|armhf|i686|zsync)", re.I)
     pool = preferred or [a for a in assets if not unwanted.search(a["name"])] or assets
     asset = pool[0]
-    published = 0
-    try:
-        import datetime
-        published = int(datetime.datetime.fromisoformat((release.get("published_at") or "").replace("Z", "+00:00")).timestamp())
-    except (ValueError, TypeError):
-        pass
     return {
         "tag": release.get("tag_name") or "",
         "url": asset.get("browser_download_url") or "",
         "size": asset.get("size") or 0,
         "assetName": asset.get("name") or "",
-        "published": published,
+        "digest": asset.get("digest") or "",
+        "published": _published(release),
     }
+
+
+def file_digest(path):
+    """A file's SHA-256, written the way GitHub writes an asset's digest."""
+    sha = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1024 * 1024):
+            sha.update(chunk)
+    return "sha256:" + sha.hexdigest()
+
+
+def find_build(releases, size, digest):
+    """The release a file of this size was downloaded from, or None.
+
+    `digest` is called only when a size matches. Two builds can share a size,
+    so an asset without a digest (GitHub has them since 2025) counts only
+    when it is the single one of that size.
+    """
+    same_size = [(release, asset) for release in releases
+                 for asset in release.get("assets") or []
+                 if (asset.get("name") or "").lower().endswith(".appimage") and asset.get("size") == size]
+    if not same_size:
+        return None
+    if any(asset.get("digest") for _release, asset in same_size):
+        own = digest()
+        for release, asset in same_size:
+            if asset.get("digest") == own:
+                return {"tag": release.get("tag_name") or "", "published": _published(release)}
+    undigested = [release for release, asset in same_size if not asset.get("digest")]
+    if len(same_size) == 1 and undigested:
+        return {"tag": undigested[0].get("tag_name") or "", "published": _published(undigested[0])}
+    return None
+
+
+def identify_build(repo, path, size):
+    """The release of `repo` this file is, or None when it is none of them
+    or GitHub cannot be asked."""
+    try:
+        releases = http_json(f"https://api.github.com/repos/{repo}/releases?per_page=100")
+        return find_build(releases, size, lambda: file_digest(path))
+    except Exception:
+        return None
 
 
 def download(url, dest, total_hint=0):
@@ -553,11 +601,14 @@ def _replaced_outside(record, st):
     return bool(installed) and int(st.st_mtime) > installed + 60
 
 
-def judge_update(record, release, st):
+def judge_update(record, release, st, digest=lambda: "", identify=lambda: None):
     """Whether `release` is newer than the file behind `record`.
 
+    `digest` gives the file's digest and `identify` the release it came from;
+    both cost something, so they are called only when the record cannot say.
+
     Returns (newer, changed): changed is True when the record was brought in
-    line with a file that was replaced outside this app, and wants saving.
+    line with the file, and wants saving.
     """
     managed = record.get("managed", True) and record.get("tag")
     if managed and not _replaced_outside(record, st):
@@ -567,12 +618,22 @@ def judge_update(record, release, st):
         record["sizeBytes"] = st.st_size
         record["installedAt"] = int(st.st_mtime)
         changed = True
-        if release["size"] and st.st_size == release["size"]:
-            # Byte for byte the size of the release asset: that build is here
-            record["tag"] = release["tag"]
-            return False, changed
-        # Some other build; its version is unknown, so its date has to do
         record["tag"] = ""
+    if release["size"] and st.st_size == release["size"] \
+            and (not release.get("digest") or digest() == release["digest"]):
+        # The release asset itself: that build is here
+        record["tag"] = release["tag"]
+        return False, True
+    build = identify()
+    if build and build["tag"] != release["tag"]:
+        newer = release["published"] > build["published"]
+        if newer:
+            record["tag"] = build["tag"]
+        # A build from after the latest release is a pre-release. Its tag is
+        # not kept: it differs from the latest, which reads as an update
+        return newer, changed or newer
+    # Not a published build, so its date has to do. That is when the file was
+    # downloaded, which can be long after the build came out (#69)
     newer = release["published"] > 0 and release["published"] > int(st.st_mtime) + 60
     return newer, changed
 
@@ -601,7 +662,10 @@ def run_check_updates():
             st = os.stat(record["file"])
         except OSError:
             continue
-        newer, changed = judge_update(record, release, st)
+        newer, changed = judge_update(
+            record, release, st,
+            digest=lambda: file_digest(record["file"]),
+            identify=lambda: identify_build(repo, record["file"], st.st_size))
         dirty = dirty or changed
         if newer:
             updates.append({

@@ -43,6 +43,9 @@ FloatingWindow {
     onSoftwareSerialChanged: {
         if (win.widgetRoot && win.widgetRoot.refreshSnaps)
             win.widgetRoot.refreshSnaps();
+        // An update source set or an AppImage replaced: what is pending changed
+        if (win.widgetRoot && win.widgetRoot.refreshAppimageUpdates)
+            win.widgetRoot.refreshAppimageUpdates();
     }
 
     // ── Reclaimable space, as a card ───────────────────────────────────────

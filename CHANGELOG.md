@@ -3,6 +3,11 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## Unreleased
+
+- **AppImage updates no longer missed.** An older version you downloaded
+  after the latest release came out now gets its update (#69).
+
 ## 2.6.2 — 2026-12-19
 
 - **The AppImage dialog's buttons stay inside its margin.**

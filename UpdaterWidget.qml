@@ -828,6 +828,11 @@ PluginComponent {
         property var _appimageFound: []
         readonly property var appimageUpdates: _appimageFound.filter(u => !heldNames.has(u.id) && !_justUpdated("appimage/" + u.id, u.latest))
 
+        // Answers from the script's cache unless an AppImage changed
+        function refreshAppimageUpdates() {
+            appimageCheckProcess.running = true;
+        }
+
         Process {
             id: appimageCheckProcess
             command: [Backend.python, Qt.resolvedUrl("scripts/appimage.py").toString().replace("file://", ""), "--check-updates"]

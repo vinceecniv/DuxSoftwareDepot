@@ -82,6 +82,39 @@ r = record(managed=False, tag="")
 check("datum tegen mtime, record onaangeroerd",
       appimage.judge_update(r, release(published=T + HOUR), stat(mtime=T)), (True, False))
 
+print("Versie onbekend, herkend aan de releases (#69)")
+
+
+def published(tag, day, size, digest=""):
+    return {"tag_name": tag, "published_at": f"2026-12-{day:02d}T12:00:00Z",
+            "assets": [{"name": f"App-{tag}.AppImage", "size": size, "digest": digest},
+                       {"name": f"app-{tag}.deb", "size": 5, "digest": "sha256:deb"}]}
+
+
+feed = [published("v3", 13, 30, "sha256:c"), published("v2", 7, 20, "sha256:b"), published("v1", 5, 20, "sha256:a")]
+check("zelfde grootte, digest beslist", appimage.find_build(feed, 20, lambda: "sha256:a")["tag"], "v1")
+check("onbekende digest is geen release", appimage.find_build(feed, 20, lambda: "sha256:z"), None)
+check("andere bestanden tellen niet mee", appimage.find_build(feed, 5, lambda: "sha256:deb"), None)
+old = [published("v2", 7, 20), published("v1", 5, 20), published("v0", 1, 10)]
+check("zonder digest: unieke grootte volstaat", appimage.find_build(old, 10, lambda: "x")["tag"], "v0")
+check("zonder digest: gedeelde grootte niet", appimage.find_build(old, 20, lambda: "x"), None)
+
+late = stat(mtime=T + 9 * HOUR)
+r = record(tag="")
+got = appimage.judge_update(r, release(), late, identify=lambda: {"tag": "v1", "published": T})
+check("oude build, later gedownload, krijgt de update", got, (True, True))
+check("tag is die van de herkende build", r["tag"], "v1")
+r = record(tag="")
+got = appimage.judge_update(r, release(), late, identify=lambda: {"tag": "v3-rc", "published": T + 2 * HOUR})
+check("pre-release na de laatste release: geen downgrade", (got, r["tag"]), ((False, False), ""))
+r = record(tag="")
+same = dict(release(size=OLD_SIZE), digest="sha256:new")
+got = appimage.judge_update(r, same, late, digest=lambda: "sha256:old", identify=lambda: {"tag": "v1", "published": T})
+check("grootte gelijk aan de release, inhoud niet", (got, r["tag"]), ((True, True), "v1"))
+r = record(tag="")
+got = appimage.judge_update(r, same, late, digest=lambda: "sha256:new")
+check("de release zelf", (got, r["tag"]), ((False, True), "v2"))
+
 if failures:
     print(f"\n{len(failures)} mislukt")
     sys.exit(1)

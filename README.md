@@ -19,8 +19,8 @@ A software and updates center for
 [Dux Shell](https://github.com/duxlabs-dev/dux-shell) (DMS, formerly
 DankMaterialShell). It does what the built-in updater does, and adds a live
 update dashboard, release notes, an app store with reviews, [AppImage
-management](#appimages), firmware and a log of everything it did. No terminal
-needed.
+management](#appimages), app lists to share, firmware and a log of everything it
+did. No terminal needed.
 
 ![The update dashboard: how urgent the updates are, what they touch, and a tile
 for every project](screenshot.png)

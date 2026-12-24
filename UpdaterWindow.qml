@@ -2873,7 +2873,7 @@ FloatingWindow {
 
                                     StyledText {
                                         Layout.fillWidth: true
-                                        text: Tr.t("Supports %1 packages, Flatpak and AppImage.").arg(Backend.systemRepoLabel)
+                                        text: Tr.t("Supports %1 packages, Flatpak, AppImage, Snap, Homebrew, Dux plugins and firmware.").arg(Backend.systemRepoLabel)
                                         font.pixelSize: Theme.fontSizeSmall - 1
                                         color: Theme.surfaceVariantText
                                         wrapMode: Text.WordWrap

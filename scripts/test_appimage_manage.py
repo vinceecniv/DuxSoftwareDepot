@@ -405,6 +405,61 @@ with open(lever) as f:
 check("options go into its own entry", ("--theirs --mine %U" in text, os.path.exists(appimage.desktop_path(found))),
       (True, False))
 
+print("The folder, and moving a file into it")
+folder = appimage.appimage_folder
+check("the default", folder.current(), HOME + "/AppImages")
+status = run(appimage.run_set_folder, "~/Apps/Images")[0]
+check("another one is made and used", (status["ok"], status["folder"], status["isDefault"], os.path.isdir(status["folder"])),
+      (True, HOME + "/Apps/Images", False, True))
+blocked = put("a-file", b"x")
+check("a file is no folder", run(appimage.run_set_folder, blocked)[0]["ok"], False)
+check("nor is half a path", run(appimage.run_set_folder, "Apps")[0]["ok"], False)
+check("and the choice stands", folder.current(), HOME + "/Apps/Images")
+run(appimage.run_set_folder, "~/Second")
+check("the one before is still looked through", HOME + "/Apps/Images" in folder.scanned(folder.current()), True)
+appimage.APP_DIR = folder.current()
+
+os.makedirs(HOME + "/Downloads")
+moved = put("Downloads/Mover-1.0.AppImage", image(entry=ENTRY.replace("Vito", "Mover")))
+data = open(moved, "rb").read()
+other = put("Second/Mover.AppImage", b"someone else's file")
+run(appimage.install_from, moved, "Mover", "", None, True)
+rec = only("mover")
+check("the download is gone and the app is there", (os.path.exists(moved), open(rec["file"], "rb").read() == data), (False, True))
+check("executable, beside a file with its name", (os.access(rec["file"], os.X_OK), rec["file"], open(other, "rb").read()),
+      (True, HOME + "/Second/Mover 2.AppImage", b"someone else's file"))
+again = put("Downloads/Mover-1.1.AppImage", image(entry=ENTRY.replace("Vito", "Mover"), pad=9))
+run(appimage.run_replace, "mover", again)
+check("without moving the download stays", os.path.exists(again), True)
+run(appimage.run_replace, "mover", again, True)
+check("replacing can move too", (os.path.exists(again), os.path.getsize(rec["file"])), (False, only("mover")["sizeBytes"]))
+run(appimage.run_replace, "mover", rec["file"], True)
+check("an app is never moved onto itself", os.path.exists(rec["file"]), True)
+link = HOME + "/Downloads/link.AppImage"
+os.symlink(rec["file"], link)
+check("a link or a listed app is not moved", (appimage.can_move(link, []), appimage.can_move(rec["file"], appimage.load_records())),
+      (False, False))
+kept = put("Downloads/Kept.AppImage", b"data")
+real_replace = os.replace
+
+
+def failing(src, dst):
+    raise OSError("disk full")
+
+
+os.replace = failing
+try:
+    appimage.place(kept, HOME + "/Second/Kept.AppImage", True)
+except OSError:
+    pass
+os.replace = real_replace
+check("a failed move gives the file back", (os.path.exists(kept), os.listdir(HOME + "/Second").count("Kept.AppImage.dsd-new")), (True, 0))
+real_rename = os.rename
+os.rename = failing     # as between two disks
+appimage.place(kept, HOME + "/Second/Kept.AppImage", True)
+os.rename = real_rename
+check("a move to another disk", (os.path.exists(kept), os.path.exists(HOME + "/Second/Kept.AppImage")), (False, True))
+
 print("Removing")
 run(appimage.run_uninstall, "vito")
 trash = HOME + "/.local/share/Trash"

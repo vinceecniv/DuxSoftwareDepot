@@ -53,6 +53,7 @@ BASELINE = frozenset("""
 # Newer files an entry file loads by path, and why that is safe
 BY_PATH = {
     "ScreenshotDirector.qml": "loaded only in a development install (a working copy, never updated by the shell)",
+    "AppimageFolderRow.qml": "one row of the settings page, which goes without it while the Loader cannot load it",
     "PopoutDashboard.qml": "the popout keeps its list while the Loader cannot load it, as in a shell that updated the plugin in place",
 }
 

@@ -128,7 +128,8 @@ date. On DMS 2.2+, a run also shows in the island.
 ### AppImages
 
 - **Install** from the catalogue, GitHub, a URL or a file. The app gets an icon and
-  a menu entry, and lands in `~/AppImages` (or the folder Gearlever uses)
+  a menu entry, and lands in `~/AppImages`, the folder
+  Gearlever uses, or one you choose
 - **Or just run it**: *Run* starts the file where it is and installs nothing
 - **Double-click** a `.appimage` to open it here, once you switch that on in the
   settings. Nothing in the file runs until you say so

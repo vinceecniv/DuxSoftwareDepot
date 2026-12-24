@@ -1158,6 +1158,15 @@ PluginSettings {
                                     }
                                 }
     
+                                // Where AppImages are kept (Middle). By path: right after
+                                // an update in place the shell does not know the file yet,
+                                // and then only this row is missing until it restarts
+                                Loader {
+                                    width: parent.width
+                                    visible: status === Loader.Ready
+                                    source: Qt.resolvedUrl("AppimageFolderRow.qml")
+                                }
+
                                 // 9. Bar click opens window (Middle)
                                 Rectangle {
                                     width: parent.width

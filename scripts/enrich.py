@@ -29,6 +29,7 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
+import appimage_folder
 import pkg_backend
 
 # "dnf" (Fedora, the in-file code paths) or "apt" (dispatched to pkg_backend)
@@ -2280,7 +2281,7 @@ def run_dashboard():
                     recent.append({"name": record.get("name") or record["id"], "source": "AppImage", "ts": record.get("installedAt") or 0})
     except (OSError, ValueError):
         pass
-    for directory in (os.path.expanduser("~/AppImages"), os.path.expanduser("~/Applications")):
+    for directory in appimage_folder.scanned(appimage_folder.current()):
         for path in glob.glob(os.path.join(directory, "*.[Aa]pp[Ii]mage")):
             if path not in appimage_files:
                 appimage_files.add(path)

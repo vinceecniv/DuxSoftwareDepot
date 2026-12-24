@@ -62,6 +62,11 @@ Item {
         return /^https?:\/\//.test(info.iconUrl || "") ? info.iconUrl : "";
     }
 
+    // Moving the file leaves no second copy in the downloads. The helper
+    // says whether it can be moved, and what was chosen the last time.
+    readonly property bool canMove: fileKind === "appimage" && info !== null && info.canMove === true
+    property bool moveFile: false
+
     function open() {
         source = "";
         info = null;
@@ -113,13 +118,16 @@ Item {
         else if (sourceIsUrl)
             label = target.split("/").pop().replace(/\.AppImage$/i, "") || "AppImage";
 
+        // Only said when it was asked, so a link leaves the last answer alone
+        const original = canMove ? [moveFile ? "--move" : "--copy"] : [];
+
         // scripts/appimage.py takes its mode as a --flag, and replacing an
         // AppImage that is already installed is its own mode: an --install
         // over the top leaves the old one behind.
         if (installedMatch && installedMatch.id)
-            dialog.installRequested(["--replace", installedMatch.id, target], label);
+            dialog.installRequested(["--replace", installedMatch.id, target].concat(original), label);
         else
-            dialog.installRequested(["--install", target, (info && info.name) ? info.name : ""], label);
+            dialog.installRequested(["--install", target, (info && info.name) ? info.name : ""].concat(original), label);
         dialog.close();
     }
 
@@ -174,6 +182,7 @@ Item {
                 }
                 if (result && result.ok) {
                     dialog.fileKind = "appimage";
+                    dialog.moveFile = result.move === true;
                     dialog.info = result;
                 } else if (result && (result.kind === "flatpak-bundle" || result.kind === "flatpakref")) {
                     dialog.fileKind = "flatpak";
@@ -485,6 +494,26 @@ Item {
                             wrapMode: Text.WordWrap
                         }
                     }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: dialog.canMove
+                spacing: Theme.spacingM
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: Tr.t("Move the file instead of keeping a copy where it is now")
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.surfaceText
+                    wrapMode: Text.WordWrap
+                }
+
+                DToggle {
+                    hideText: true
+                    checked: dialog.moveFile
+                    onToggled: checked => dialog.moveFile = checked
                 }
             }
 

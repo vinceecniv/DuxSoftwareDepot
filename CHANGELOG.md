@@ -15,6 +15,9 @@ in-app when the plugin offers its own update.
   stay after an update.
 - **Coming from Gear Lever is easy.** Your AppImages are listed with the
   update source you set there, also those outside the AppImages folder.
+- **Choose the folder for your AppImages** in the settings.
+- **Move instead of copy.** Installing an AppImage can take the file along,
+  so no second one stays in your downloads.
 - **A removed AppImage goes to the trash.**
 - **The details say why an AppImage gets no updates**, such as a release
   with several apps.

@@ -2294,6 +2294,11 @@ FloatingWindow {
                                 }
                             }
 
+                            // Where AppImages are kept (Middle)
+                            AppimageFolderRow {
+                                width: prefColumn.width
+                            }
+
                             // 9. Bar click opens window (Middle)
                             Rectangle {
                                 width: prefColumn.width

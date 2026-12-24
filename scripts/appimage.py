@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """AppImage management for Dux Software Depot (Gearlever-style).
 
-AppImages live in ~/Applications; each install gets a desktop entry and an
+AppImages live in ~/AppImages or a folder of the user's choice; each install gets a desktop entry and an
 icon extracted from the image, and a record in
 ~/.local/share/dankSoftwareDepot/appimages.json. Apps installed from a GitHub
 repository track releases for updates.
 
 Modes:
   --index                          search catalog (appimage.github.io, cached daily)
-  --install <url-or-path> [name]   install from URL or local file  (NDJSON progress)
+  --install <url-or-path> [name]   install from URL or local file  (NDJSON progress);
+                                   ends with --move or --copy to say what
+                                   becomes of a local file, as --replace does
   --install-github <owner/repo> [name]                             (NDJSON progress)
   --list                           registered AppImages (JSON)
   --check-updates                  pending updates for registered apps (JSON, cached 30 min)
@@ -25,6 +27,8 @@ Modes:
                                    such, for flatpak_helper.py to take over
   --run <path>                     start a file where it is, installing nothing (JSON)
   --replace <id> <path>            put this file in place of a registered app
+  --folder-status                  where AppImages go (JSON)
+  --set-folder [path]              put new ones there; no path is the default (JSON)
   --handler-status                 are we the default for .appimage? (JSON)
   --handler-set / --handler-clear  become that default, or stop being it
   --handler-migrate                move an association from the pre-rename entry name
@@ -47,47 +51,14 @@ import urllib.parse
 import urllib.request
 
 import appimage_desktop
+import appimage_folder
 import appimage_source
 import appimage_squashfs
 from appimage_source import SourceProblem, release_link  # noqa: F401
 
 
-def _gearlever_dir():
-    """Gearlever's folder, but only when it was pointed somewhere else.
-
-    `dconf read` prints explicitly set values only — a default Gearlever
-    install leaves the key unset and answers from its GSettings schema, so
-    this is empty far more often than it looks. That is fine: the schema
-    default is ~/AppImages, which is also ours.
-    """
-    try:
-        res = subprocess.run(["dconf", "read", "/it/mijorus/gearlever/appimages-default-folder"],
-                             capture_output=True, text=True, timeout=5)
-        value = res.stdout.strip().strip("'\"")
-        if value:
-            return os.path.expanduser(value)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return ""
-
-
-DEFAULT_APP_DIR = os.path.expanduser("~/AppImages")
-
-
-def resolve_app_dir():
-    """Where new AppImages go.
-
-    ~/AppImages regardless of whether Gearlever is installed: it is
-    Gearlever's own default, so the two agree on one folder even on a
-    machine that never had it. Created on first install rather than
-    required up front — an empty folder in $HOME is not worth leaving
-    behind for someone who never installs an AppImage.
-    """
-    return _gearlever_dir() or DEFAULT_APP_DIR
-
-
-APP_DIR = resolve_app_dir()
-SCAN_DIRS = [d for d in dict.fromkeys([APP_DIR, os.path.expanduser("~/AppImages"), os.path.expanduser("~/Applications")]) if os.path.isdir(d)]
+APP_DIR = appimage_folder.current()
+SCAN_DIRS = appimage_folder.scanned(APP_DIR)
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")), "dankSoftwareDepot")
 DATA_FILE = os.path.join(DATA_DIR, "appimages.json")
 CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "dankSoftwareDepot")
@@ -802,15 +773,73 @@ def bring_up_to_date(record):
     return changed
 
 
-def install_from(source, name, repo="", release=None):
-    os.makedirs(APP_DIR, exist_ok=True)
+def can_move(src, records):
+    """Whether installing this file may take it from where it is: a plain
+    file, in a folder that lets it go, that no listed app runs from."""
+    return (os.path.isfile(src) and not os.path.islink(src)
+            and os.access(os.path.dirname(os.path.abspath(src)), os.W_OK)
+            and not any(_same_file(src, r.get("file", "")) for r in records))
+
+
+def _same_file(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def place(src, dest, move):
+    """Put a file at `dest`, all of it or nothing, and make it executable.
+    A copy is made beside it first, so a failure halfway leaves what was
+    there; the original goes only once its copy is in place."""
+    if not _same_file(src, dest):
+        staging = dest + ".dsd-new"
+        try:
+            try:
+                if not move:
+                    raise OSError
+                os.rename(src, staging)
+            except OSError:     # to be copied, or on another disk
+                shutil.copyfile(src, staging)
+                if move:
+                    with open(staging, "rb") as f:
+                        os.fsync(f.fileno())
+            os.replace(staging, dest)
+        except OSError:
+            if os.path.exists(src):
+                _discard(staging)
+            elif os.path.exists(staging):
+                os.rename(staging, src)
+            raise
+        if move:
+            _discard(src)
+    os.chmod(dest, os.stat(dest).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def _free_path(folder, name, src):
+    """A path for a new app that no other file has: a chosen folder may be
+    one that holds more than AppImages."""
+    base = name.replace("/", "-")
+    for i in range(1, 1000):
+        path = os.path.join(folder, base + (f" {i}" if i > 1 else "") + ".AppImage")
+        if not os.path.lexists(path) or _same_file(path, src):
+            return path
+    raise OSError("no free name for " + base)
+
+
+def install_from(source, name, repo="", release=None, move=False):
     display = name or os.path.basename(source).replace(".AppImage", "").replace(".appimage", "")
     app_id = slugify(display)
     records = load_records()
     if any(r["id"] == app_id for r in records):
         emit({"event": "error", "message": "already installed", "id": app_id})
         return
-    dest = os.path.join(APP_DIR, f"{display}.AppImage".replace("/", "-"))
+    try:
+        os.makedirs(APP_DIR, exist_ok=True)
+        dest = _free_path(APP_DIR, display, os.path.expanduser(source))
+    except OSError as exc:
+        emit({"event": "error", "message": str(exc)})
+        sys.exit(1)
     emit({"event": "start", "id": app_id, "name": display})
     if re.match(r"^https?://", source):
         # Beside the target until it is known to be good
@@ -823,6 +852,7 @@ def install_from(source, name, repo="", release=None):
                 raise RuntimeError(not_an_appimage(source.split("?")[0], kind))
             if release:
                 check_download(staging, release)
+            os.chmod(staging, os.stat(staging).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             os.replace(staging, dest)
         except Exception as exc:
             _discard(staging)
@@ -837,8 +867,11 @@ def install_from(source, name, repo="", release=None):
         if kind != "appimage":
             emit({"event": "error", "message": not_an_appimage(src, kind)})
             sys.exit(1)
-        shutil.copyfile(src, dest)
-    os.chmod(dest, os.stat(dest).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        try:
+            place(src, dest, move and can_move(src, records))
+        except OSError as exc:
+            emit({"event": "error", "message": str(exc)})
+            sys.exit(1)
     meta = extract_metadata(dest, app_id)
     record = {
         "id": app_id,
@@ -1405,7 +1438,8 @@ def run_inspect(path):
 
     display = meta.get("desktopName") or stem
     records = load_records()
-    match = _match_installed(meta.get("desktopName", ""), src, records + scan_adhoc(records))
+    known = records + scan_adhoc(records)
+    match = _match_installed(meta.get("desktopName", ""), src, known)
     json.dump({
         "ok": True,
         "path": src,
@@ -1416,6 +1450,9 @@ def run_inspect(path):
         "executable": os.access(src, os.X_OK),
         "foreignArch": foreign_arch(src),
         "installed": match,
+        "folder": APP_DIR,
+        "canMove": can_move(src, known),
+        "move": appimage_folder.load().get("move") is True,
     }, sys.stdout)
 
 
@@ -1456,7 +1493,7 @@ def run_file(path):
     json.dump({"ok": True}, sys.stdout)
 
 
-def run_replace(app_id, path):
+def run_replace(app_id, path, move=False):
     """Put a newer build in place of a registered AppImage, keeping its id,
     its update source and the desktop entry that already points at it."""
     src = os.path.expanduser(path)
@@ -1468,6 +1505,7 @@ def run_replace(app_id, path):
         emit({"event": "error", "message": not_an_appimage(src, kind)})
         sys.exit(1)
     records = load_records()
+    move = move and can_move(src, records + scan_adhoc(records))
     record = next((r for r in records if r["id"] == app_id), None)
     adopted = False
     if record is None:
@@ -1480,18 +1518,9 @@ def run_replace(app_id, path):
     dest = record.get("file") or os.path.join(APP_DIR, f"{record['name']}.AppImage")
     emit({"event": "start", "id": app_id, "name": record.get("name", app_id)})
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    # Written beside the target and moved into place: a copy that fails
-    # halfway must not leave a working app truncated
-    staging = dest + ".dsd-new"
     try:
-        shutil.copyfile(src, staging)
-        os.chmod(staging, os.stat(staging).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-        os.replace(staging, dest)
+        place(src, dest, move)
     except OSError as exc:
-        try:
-            os.unlink(staging)
-        except OSError:
-            pass
         emit({"event": "error", "message": str(exc)})
         return
 
@@ -1620,8 +1649,27 @@ def run_handler_migrate():
     json.dump({"ok": True, "changed": changed}, sys.stdout)
 
 
+def run_folder_status(error=""):
+    folder = appimage_folder.current()
+    json.dump({"ok": not error, "error": error, "folder": folder,
+               "isDefault": folder == appimage_folder.default()}, sys.stdout)
+
+
+def run_set_folder(path):
+    try:
+        appimage_folder.choose(path)
+    except (OSError, ValueError) as exc:
+        run_folder_status(getattr(exc, "strerror", None) or str(exc))
+        return
+    run_folder_status()
+
+
 def main():
     args = sys.argv[1:]
+    move = False
+    if len(args) >= 3 and args[0] in ("--install", "--replace") and args[-1] in ("--move", "--copy"):
+        move = args.pop() == "--move"
+        appimage_folder.remember_move(move)
     if not args:
         print(__doc__, file=sys.stderr)
         sys.exit(2)
@@ -1629,7 +1677,7 @@ def main():
     if mode == "--index":
         run_index()
     elif mode == "--install" and len(args) >= 2:
-        install_from(args[1], args[2] if len(args) >= 3 else "")
+        install_from(args[1], args[2] if len(args) >= 3 else "", move=move)
     elif mode == "--install-github" and len(args) >= 2:
         run_install_github(args[1], args[2] if len(args) >= 3 else "")
     elif mode == "--list":
@@ -1648,7 +1696,11 @@ def main():
     elif mode == "--run" and len(args) >= 2:
         run_file(args[1])
     elif mode == "--replace" and len(args) >= 3:
-        run_replace(args[1], args[2])
+        run_replace(args[1], args[2], move)
+    elif mode == "--folder-status":
+        run_folder_status()
+    elif mode == "--set-folder":
+        run_set_folder(args[1] if len(args) >= 2 else "")
     elif mode == "--handler-status":
         run_handler_status()
     elif mode == "--handler-set":

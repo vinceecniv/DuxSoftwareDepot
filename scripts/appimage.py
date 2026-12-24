@@ -26,10 +26,12 @@ Modes:
   --handler-migrate                move an association from the pre-rename entry name
 """
 import datetime
+import fnmatch
 import glob
 import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import stat
@@ -37,8 +39,10 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 
+import appimage_desktop
 import appimage_squashfs
 
 def _gearlever_dir():
@@ -166,21 +170,53 @@ def http_json(url, timeout=20):
         return json.load(resp)
 
 
-def extract_zsync_repo(path):
-    """owner/repo from the embedded gh-releases-zsync update info, if any."""
+def embedded_source(path):
+    """Where the developer says updates are: (owner/repo, file pattern) from
+    the gh-releases-zsync line in the image, or ("", "")."""
     try:
         with open(path, "rb") as f:
             data = f.read(4 * 1024 * 1024)
-        idx = data.find(b"gh-releases-zsync|")
-        if idx < 0:
-            return ""
-        blob = data[idx:idx + 300].split(b"\x00")[0].decode(errors="replace")
-        parts = blob.split("|")
-        if len(parts) >= 3:
-            return parts[1] + "/" + parts[2]
     except OSError:
-        pass
-    return ""
+        return "", ""
+    idx = data.find(b"gh-releases-zsync|")
+    if idx < 0:
+        return "", ""
+    parts = data[idx:idx + 300].split(b"\x00")[0].decode(errors="replace").strip().split("|")
+    if len(parts) < 3 or not re.fullmatch(r"[\w.\-]+/[\w.\-]+", parts[1] + "/" + parts[2]):
+        return "", ""
+    pattern = re.sub(r"\.zsync$", "", parts[4], flags=re.I) if len(parts) >= 5 else ""
+    return parts[1] + "/" + parts[2], pattern
+
+
+def extract_zsync_repo(path):
+    """owner/repo from the embedded update info, if any."""
+    return embedded_source(path)[0]
+
+
+def release_link(url):
+    """(owner/repo, tag, file name) of a GitHub release download, or empty
+    strings. A link to releases/latest/download names no tag."""
+    m = re.match(r"https?://github\.com/([^/]+/[^/]+)/releases/(?:download/([^/]+)|latest/download)/([^/?#]+)", url or "")
+    if not m:
+        return "", "", ""
+    return m[1], urllib.parse.unquote(m[2] or ""), urllib.parse.unquote(m[3])
+
+
+def fill_source(record):
+    """Give a record without an update source the one in its image (#70).
+    One that was cleared by hand stays cleared; an adopted record already had
+    its chance when it was found. True when the record changed."""
+    if record.get("repo") or record.get("repoCleared") or record.get("source") == "adopted":
+        return False
+    repo, _tag, asset = release_link(record.get("source"))
+    if not repo:
+        repo = embedded_source(record.get("file", ""))[0]
+    if not repo:
+        return False
+    record["repo"] = repo
+    if asset:
+        record["asset"] = asset
+    return True
 
 
 def find_desktop_for(file_path):
@@ -362,16 +398,96 @@ def _published(release):
         return 0
 
 
-def resolve_github_release(repo):
+# Architectures as release files spell them, and the ELF machine each one is
+ARCH_NAMES = {
+    "x86_64": r"x86[_-]?64|amd64|x64",
+    "aarch64": r"aarch64|arm64",
+    "armhf": r"armhf|armv[67]l?|arm32",
+    "i686": r"i[3-6]86|ia32|x86",
+}
+ELF_MACHINES = {62: "x86_64", 183: "aarch64", 40: "armhf", 3: "i686"}
+# What a machine runs, best first
+RUNS = {"x86_64": ("x86_64", "i686"), "aarch64": ("aarch64",), "armhf": ("armhf",), "i686": ("i686",)}
+
+
+def machine_arch():
+    name = platform.machine().lower()
+    for arch, pattern in ARCH_NAMES.items():
+        if re.fullmatch(pattern, name):
+            return arch
+    return name
+
+
+def _asset_arch(name):
+    for arch, pattern in ARCH_NAMES.items():
+        if re.search(rf"(?<![a-z0-9])(?:{pattern})(?![a-z0-9])", name, re.I):
+            return arch
+    return ""
+
+
+def _skeleton(name):
+    """A release file's name with its version numbers taken out: what stays
+    the same from one release to the next."""
+    return re.sub(r"\d+(?:\.\d+)*", "#", _without_arch(name))
+
+
+def _without_arch(name):
+    name = re.sub(r"\.appimage$", "", name.lower())
+    for pattern in ARCH_NAMES.values():
+        name = re.sub(rf"(?<![a-z0-9])(?:{pattern})(?![a-z0-9])", "", name)
+    return name
+
+
+def _words(text):
+    return set(re.findall(r"[a-z]+", re.sub(r"\bv?\d[\w.]*", " ", text.lower())))
+
+
+def choose_asset(assets, arch="", pattern="", previous="", name=""):
+    """(asset, certain): the file in a release that is this app, for this
+    machine. A release can hold several apps, or several builds of one.
+
+    In order of weight: `pattern` is the developer's own (embedded in the
+    image), `previous` the file the installed build came from, `name` what the
+    app is called. `certain` is False when those leave more than one.
+    Raises when the release has nothing for this machine.
+    """
+    arch = arch or machine_arch()
+    images = [a for a in assets if (a.get("name") or "").lower().endswith(".appimage")]
+    if not images:
+        raise RuntimeError("no AppImage asset in latest release")
+    pool = []
+    # A file that names no architecture may be for any; it comes after one
+    # that names ours, and check_download has the last word
+    for wanted in RUNS.get(arch, (arch,))[:1] + ("",) + RUNS.get(arch, (arch,))[1:]:
+        pool = [a for a in images if _asset_arch(a["name"]) == wanted]
+        if pool:
+            break
+    if not pool:
+        raise RuntimeError(f"no AppImage for {arch} in latest release")
+    if pattern:
+        pool = [a for a in pool if fnmatch.fnmatchcase(a["name"].lower(), pattern.lower())] or pool
+    if len(pool) > 1 and previous:
+        pool = [a for a in pool if _skeleton(a["name"]) == _skeleton(previous)] or pool
+    if len(pool) == 1:
+        return pool[0], True
+    wanted = _words(name)
+
+    def score(asset):
+        words = _words(_without_arch(asset["name"]))
+        return len(words & wanted), -len(words - wanted)
+
+    best = max(score(a) for a in pool)
+    pool = [a for a in pool if score(a) == best]
+    # The same file name twice over is one app in two versions, not two apps
+    certain = best[0] > 0 and len({_skeleton(a["name"]) for a in pool}) == 1
+    return pool[0], certain
+
+
+def resolve_github_release(repo, pattern="", previous="", name=""):
     """Latest release tag + AppImage asset URL for owner/repo."""
     release = http_json(f"https://api.github.com/repos/{repo}/releases/latest")
-    assets = [a for a in release.get("assets", []) if (a.get("name") or "").lower().endswith(".appimage")]
-    if not assets:
-        raise RuntimeError("no AppImage asset in latest release")
-    preferred = [a for a in assets if re.search(r"(x86[_-]?64|amd64)", a["name"], re.I)]
-    unwanted = re.compile(r"(aarch64|arm64|armhf|i686|zsync)", re.I)
-    pool = preferred or [a for a in assets if not unwanted.search(a["name"])] or assets
-    asset = pool[0]
+    asset, certain = choose_asset(release.get("assets", []), pattern=pattern, previous=previous,
+                                  name=name or repo.split("/")[-1])
     return {
         "tag": release.get("tag_name") or "",
         "url": asset.get("browser_download_url") or "",
@@ -379,7 +495,31 @@ def resolve_github_release(repo):
         "assetName": asset.get("name") or "",
         "digest": asset.get("digest") or "",
         "published": _published(release),
+        "certain": certain,
     }
+
+
+def resolve_for(record):
+    """The latest release for an installed app. When its files leave doubt
+    about which one the app is, the installed build says so: it is looked up
+    among the project's releases by size and digest. Still in doubt, it
+    raises — an update must never put a different app in place."""
+    repo, pattern = embedded_source(record.get("file", ""))
+    if repo.lower() != record["repo"].lower():
+        pattern = ""
+    release = resolve_github_release(record["repo"], pattern, record.get("asset", ""), record.get("name", ""))
+    if release["certain"]:
+        return release
+    try:
+        build = identify_build(record["repo"], record["file"], os.stat(record["file"]).st_size)
+    except OSError:
+        build = None
+    if build and build.get("asset"):
+        release = resolve_github_release(record["repo"], pattern, build["asset"], record.get("name", ""))
+        if _skeleton(release["assetName"]) == _skeleton(build["asset"]):
+            record["asset"] = release["assetName"]
+            return release
+    raise RuntimeError("the release has several AppImages, and none is clearly this app")
 
 
 def file_digest(path):
@@ -407,10 +547,13 @@ def find_build(releases, size, digest):
         own = digest()
         for release, asset in same_size:
             if asset.get("digest") == own:
-                return {"tag": release.get("tag_name") or "", "published": _published(release)}
-    undigested = [release for release, asset in same_size if not asset.get("digest")]
+                return {"tag": release.get("tag_name") or "", "published": _published(release),
+                        "asset": asset.get("name") or ""}
+    undigested = [(release, asset) for release, asset in same_size if not asset.get("digest")]
     if len(same_size) == 1 and undigested:
-        return {"tag": undigested[0].get("tag_name") or "", "published": _published(undigested[0])}
+        release, asset = undigested[0]
+        return {"tag": release.get("tag_name") or "", "published": _published(release),
+                "asset": asset.get("name") or ""}
     return None
 
 
@@ -441,6 +584,25 @@ def download(url, dest, total_hint=0):
                 if pct != last_pct:
                     last_pct = pct
                     emit({"event": "progress", "percent": pct, "bytes": done, "total": total})
+    if total and done != total:
+        raise RuntimeError("the download is incomplete")
+
+
+def check_download(path, release):
+    """Raise unless `path` is the file the release describes, and one this
+    machine can run. Called before it takes the place of a working app."""
+    if release.get("size") and os.path.getsize(path) != release["size"]:
+        raise RuntimeError("the download is incomplete")
+    if (release.get("digest") or "").startswith("sha256:") and file_digest(path) != release["digest"]:
+        raise RuntimeError("the download does not match the release's checksum")
+    if file_kind(path) != "appimage":
+        raise RuntimeError("the download is not an AppImage")
+    with open(path, "rb") as f:
+        head = f.read(20)
+    built_for = ELF_MACHINES.get(struct.unpack_from("<H", head, 18)[0], "")
+    runs = RUNS.get(machine_arch())
+    if built_for and runs and built_for not in runs:
+        raise RuntimeError(f"the download is for {built_for}, not for this machine")
 
 
 def extract_metadata(appimage_path, app_id):
@@ -448,13 +610,14 @@ def extract_metadata(appimage_path, app_id):
     squashfs. Nothing in the file is run: --appimage-extract would execute
     its embedded runtime, which is the file's own code, and this is called
     for files that were only opened, or found lying in ~/AppImages."""
-    info = {"icon": "", "desktopName": "", "categories": "", "version": ""}
+    info = {"icon": "", "desktopName": "", "categories": "", "version": "", "entry": ""}
     try:
         with appimage_squashfs.Image(appimage_path) as image:
             desktops = [n for n in image.listdir() if n.endswith(".desktop")]
             icon_name = ""
             if desktops:
                 text = (image.read(desktops[0]) or b"").decode("utf-8", "replace")
+                info["entry"] = text
                 for line in text.splitlines():
                     if line.startswith("Name=") and not info["desktopName"]:
                         info["desktopName"] = line.strip()[5:]
@@ -488,27 +651,84 @@ def extract_metadata(appimage_path, app_id):
     return info
 
 
-def write_desktop(record):
+def desktop_path(record):
+    return os.path.join(DESKTOP_DIR, f"dsd-appimage-{record['id']}.desktop")
+
+
+def _entry_hash(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def write_desktop(record, entry=""):
+    """Write the app's menu entry, from the one in its image. The record
+    remembers what was written, so an entry someone edits is recognised."""
     os.makedirs(DESKTOP_DIR, exist_ok=True)
-    path = os.path.join(DESKTOP_DIR, f"dsd-appimage-{record['id']}.desktop")
-    lines = [
-        "[Desktop Entry]",
-        "Type=Application",
-        f"Name={record['name']}",
-        f"Exec=\"{record['file']}\" %U",
-        "Terminal=false",
-        "X-AppImage-Managed=dankSoftwareDepot",
-    ]
-    if record.get("icon"):
-        lines.append(f"Icon={record['icon']}")
-    if record.get("categories"):
-        lines.append(f"Categories={record['categories']}")
-    with open(path, "w") as f:
-        f.write("\n".join(lines) + "\n")
+    path = desktop_path(record)
+    text = appimage_desktop.build(record, entry)
+    tmp = path + ".dsd-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+    record["entryHash"] = _entry_hash(text)
+    try:
+        # What makes the file types and links in the entry count
+        subprocess.run(["update-desktop-database", "-q", DESKTOP_DIR],
+                       capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        pass
     return path
 
 
-def install_from(source, name, repo="", tag="", size_hint=0):
+def entry_untouched(record):
+    """Whether the menu entry is there and still as the depot wrote it."""
+    try:
+        with open(desktop_path(record), encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return False
+    if record.get("entryHash"):
+        return _entry_hash(text) == record["entryHash"]
+    return text == appimage_desktop.plain(record)
+
+
+def refresh_metadata(record, create=False):
+    """Bring icon, version and menu entry in line with the file as it is now.
+    An entry someone edited is left alone, and so is an app that has another
+    program's entry; `create` writes one for an app that has none at all."""
+    untouched = entry_untouched(record)
+    if not untouched and create:
+        untouched = not os.path.exists(desktop_path(record)) and find_desktop_for(record["file"]) is None
+    old_icon = record.get("icon", "")
+    meta = extract_metadata(record["file"], record["id"])
+    record["version"] = meta["version"]
+    if meta["icon"]:
+        record["icon"] = meta["icon"]
+    if meta["categories"]:
+        record["categories"] = meta["categories"]
+    if not untouched:
+        return
+    write_desktop(record, meta["entry"])
+    # The icon went from .png to .svg or back: the other one is ours and unused
+    if old_icon != record.get("icon") and old_icon.startswith(os.path.join(ICON_DIR, "dsd-appimage-")):
+        try:
+            os.unlink(old_icon)
+        except OSError:
+            pass
+
+
+def bring_up_to_date(record):
+    """What records from 2.6.3 and before lack: the update source in the image, and
+    a menu entry made from the app's own. True when the record changed."""
+    if not os.path.isfile(record.get("file", "")):
+        return False
+    changed = fill_source(record)
+    if not record.get("entryHash") and entry_untouched(record):
+        refresh_metadata(record)
+        changed = True
+    return changed
+
+
+def install_from(source, name, repo="", release=None):
     os.makedirs(APP_DIR, exist_ok=True)
     display = name or os.path.basename(source).replace(".AppImage", "").replace(".appimage", "")
     app_id = slugify(display)
@@ -519,12 +739,20 @@ def install_from(source, name, repo="", tag="", size_hint=0):
     dest = os.path.join(APP_DIR, f"{display}.AppImage".replace("/", "-"))
     emit({"event": "start", "id": app_id, "name": display})
     if re.match(r"^https?://", source):
-        download(source, dest, size_hint)
-        kind = file_kind(dest)
-        if kind != "appimage":
-            # A link is only known for what it is once it is here
-            os.unlink(dest)
-            emit({"event": "error", "message": not_an_appimage(source.split("?")[0], kind)})
+        # Beside the target until it is known to be good
+        staging = dest + ".dsd-new"
+        try:
+            download(source, staging, (release or {}).get("size", 0))
+            kind = file_kind(staging)
+            if kind != "appimage":
+                # A link is only known for what it is once it is here
+                raise RuntimeError(not_an_appimage(source.split("?")[0], kind))
+            if release:
+                check_download(staging, release)
+            os.replace(staging, dest)
+        except Exception as exc:
+            _discard(staging)
+            emit({"event": "error", "message": str(exc)})
             sys.exit(1)
     else:
         src = os.path.expanduser(source)
@@ -544,27 +772,39 @@ def install_from(source, name, repo="", tag="", size_hint=0):
         "file": dest,
         "icon": meta.get("icon", ""),
         "categories": meta.get("categories", ""),
+        "version": meta.get("version", ""),
         "repo": repo,
-        "tag": tag,
+        "tag": (release or {}).get("tag", ""),
+        "asset": (release or {}).get("assetName", ""),
         "source": source if re.match(r"^https?://", source) else "file",
         "installedAt": int(time.time()),
         "sizeBytes": os.path.getsize(dest),
     }
-    write_desktop(record)
+    if not repo and fill_source(record):
+        record["tag"] = release_link(source)[1]
+    write_desktop(record, meta["entry"])
+    # Read again: a download takes long enough for the list to have changed
+    records = [r for r in load_records() if r["id"] != app_id]
     records.append(record)
     save_records(records)
     _invalidate_updates_cache()
     emit({"event": "done", "ok": True, "record": record})
 
 
+def _discard(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+
+
 def run_install_github(repo, name):
     try:
-        release = resolve_github_release(repo)
+        release = resolve_github_release(repo, name=name)
     except Exception as exc:
         emit({"event": "error", "message": f"release lookup failed: {exc}"})
         return
-    install_from(release["url"], name or repo.split("/")[-1], repo=repo,
-                 tag=release["tag"], size_hint=release["size"])
+    install_from(release["url"], name or repo.split("/")[-1], repo=repo, release=release)
 
 
 def _invalidate_updates_cache():
@@ -650,14 +890,18 @@ def run_check_updates():
     updates = []
     records = load_records()
     dirty = False
+    for record in records:
+        dirty = bring_up_to_date(record) or dirty
     for record in records + scan_adhoc(records):
         repo = record.get("repo")
         if not repo:
             continue
+        known_asset = record.get("asset")
         try:
-            release = resolve_github_release(repo)
+            release = resolve_for(record)
         except Exception:
             continue
+        dirty = dirty or record.get("asset") != known_asset
         try:
             st = os.stat(record["file"])
         except OSError:
@@ -666,12 +910,15 @@ def run_check_updates():
             record, release, st,
             digest=lambda: file_digest(record["file"]),
             identify=lambda: identify_build(repo, record["file"], st.st_size))
+        if changed and any(r is record for r in records):
+            # Replaced behind our back: the version and menu entry are old too
+            refresh_metadata(record)
         dirty = dirty or changed
         if newer:
             updates.append({
                 "id": record["id"],
                 "name": record["name"],
-                "current": record.get("tag") or "?",
+                "current": record.get("tag") or record.get("version") or "?",
                 "latest": release["tag"],
                 "url": release["url"],
                 "size": release["size"],
@@ -706,18 +953,26 @@ def run_update_ids(ids):
             emit({"event": "ai-done", "id": app_id, "ok": False, "message": "not updatable"})
             continue
         emit({"event": "ai-start", "id": app_id, "name": record["name"]})
+        tmp = record["file"] + ".dsd-new"
         try:
-            release = resolve_github_release(record["repo"])
-            tmp = record["file"] + ".new"
+            release = resolve_for(record)
             download(release["url"], tmp, release["size"])
+            check_download(tmp, release)
             os.chmod(tmp, os.stat(tmp).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             os.replace(tmp, record["file"])
             record["tag"] = release["tag"]
+            record["asset"] = release["assetName"]
             record["installedAt"] = int(time.time())
             record["sizeBytes"] = os.path.getsize(record["file"])
             save_records(records)
+            try:
+                refresh_metadata(record)
+                save_records(records)
+            except OSError:
+                pass    # the update itself is in place
             emit({"event": "ai-done", "id": app_id, "ok": True, "tag": release["tag"]})
         except Exception as exc:
+            _discard(tmp)
             emit({"event": "ai-done", "id": app_id, "ok": False, "message": str(exc)})
     _invalidate_updates_cache()
     emit({"event": "done", "ok": True})
@@ -759,11 +1014,15 @@ def run_set_repo(app_id, link):
     latest = ""
     if repo:
         try:
-            latest = resolve_github_release(repo)["tag"]
+            latest = resolve_github_release(repo, name=record.get("name", ""))["tag"]
         except Exception as exc:
             json.dump({"ok": False, "error": str(exc)}, sys.stdout)
             return
+    if repo.lower() != (record.get("repo") or "").lower():
+        record["asset"] = ""
     record["repo"] = repo
+    # Cleared by hand is a choice; the source in the image must not undo it
+    record["repoCleared"] = not repo
     if not repo:
         record["tag"] = ""
     save_records(records)
@@ -1010,18 +1269,14 @@ def run_replace(app_id, path):
         emit({"event": "error", "message": str(exc)})
         return
 
-    meta = extract_metadata(dest, app_id)
     record["file"] = dest
     record["sizeBytes"] = os.path.getsize(dest)
     record["installedAt"] = int(time.time())
     record["source"] = "file"
     # A build installed by hand is no longer the one the release feed knows
     record["tag"] = ""
-    if meta.get("icon"):
-        record["icon"] = meta["icon"]
-    if meta.get("categories"):
-        record["categories"] = meta["categories"]
-    write_desktop(record)
+    fill_source(record)
+    refresh_metadata(record, create=True)
     if adopted:
         records.append(record)
     save_records(records)

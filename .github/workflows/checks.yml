@@ -75,6 +75,9 @@ jobs:
       - name: AppImages are read, never run
         run: python3 scripts/test_appimage_squashfs.py
 
+      - name: AppImage update source, release file, download check and menu entry
+        run: python3 scripts/test_appimage_manage.py
+
       - name: Run starts an AppImage and installs nothing
         run: python3 scripts/test_appimage_run.py
 

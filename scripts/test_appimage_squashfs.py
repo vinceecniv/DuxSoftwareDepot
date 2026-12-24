@@ -207,7 +207,7 @@ with open(junk, "wb") as f:
 os.chmod(junk, 0o755)
 check("a file that is no AppImage gives nothing",
       appimage.extract_metadata(junk, "junk"),
-      {"icon": "", "desktopName": "", "categories": "", "version": ""})
+      {"icon": "", "desktopName": "", "categories": "", "version": "", "entry": ""})
 
 # ── What a file is, by its bytes (#41) ──────────────────────────────────────
 

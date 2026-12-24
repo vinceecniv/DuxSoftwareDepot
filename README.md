@@ -132,7 +132,8 @@ date. On DMS 2.2+, a run also shows in the island.
 - **Or just run it**: *Run* starts the file where it is and installs nothing
 - **Double-click** a `.appimage` to open it here, once you switch that on in the
   settings. Nothing in the file runs until you say so
-- **Updates** come from the GitHub project you link it to
+- **Updates** come from the GitHub project named in the AppImage, or the one you
+  link it to
 - **Uninstall** removes the file, its menu entry and its icon. AppImages you
   already had are picked up too
 

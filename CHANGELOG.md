@@ -7,6 +7,14 @@ in-app when the plugin offers its own update.
 
 - **The window stays open with the pill in the island.** It closed, and a
   running update was lost, when an icon appeared there. (#71)
+- **AppImages find their own update source.** When the developer put it in
+  the file, updates work without linking a project. (#70)
+- **AppImage menu entries are complete.** Start options, file types and
+  login links work now, also for apps you already installed.
+- **The right AppImage from every release.** Projects with several apps, or
+  builds for ARM, no longer give you the wrong one.
+- **AppImage downloads are checked** before they replace a working app.
+- **An updated AppImage gets its new icon and menu entry.**
 
 ## 2.6.3 — 2026-12-20
 

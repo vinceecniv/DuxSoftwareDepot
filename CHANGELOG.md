@@ -3,7 +3,7 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
-## Unreleased
+## 2.8.1 — 2026-12-24
 
 - **"What's new" scrolls.** Long notes ran past the bottom of the window. (#73)
 - **All releases are one click away,** from the notes and from About.

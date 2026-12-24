@@ -3,7 +3,7 @@
     "id": "dankSoftwareDepot",
     "name": "Dux Software Depot",
     "description": "Software center for Dux: update, install and remove system packages, Flatpaks, AppImages and more, with release notes, reviews, shareable app lists, firmware updates and an action log.",
-    "version": "2.8.0",
+    "version": "2.8.1",
     "author": "Vincent Blok",
     "license": "MIT",
     "icon": "deployed_code_update",

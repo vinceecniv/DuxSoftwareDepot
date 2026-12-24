@@ -956,8 +956,8 @@ FloatingWindow {
     // Dismissed via the banner's X: stays hidden until a yet newer version
     // appears (persisted in pluginData)
     readonly property string selfUpdateDismissedVersion: (widgetRoot && widgetRoot.pluginData) ? (widgetRoot.pluginData.selfUpdateDismissedVersion || "") : ""
-    // The experimental-backend notice, dismissed via its X: back with the
-    // next version of the plugin, which may have changed what it is about
+    // The experimental-backend notice, dismissed via its X for good: which
+    // version it was dismissed on is stored, but any value counts
     readonly property string experimentalDismissedVersion: (widgetRoot && widgetRoot.pluginData) ? (widgetRoot.pluginData.experimentalDismissedVersion || "") : ""
     // The new-release banner, dismissed via its X for that release only
     readonly property int distroDismissedRelease: (widgetRoot && widgetRoot.pluginData) ? (widgetRoot.pluginData.distroDismissedRelease || 0) : 0
@@ -2837,10 +2837,28 @@ FloatingWindow {
                                                 color: Theme.surfaceText
                                             }
 
-                                            StyledText {
-                                                text: Tr.t("Version %1 (beta)").arg(win.pluginManifest.version || "?")
-                                                font.pixelSize: Theme.fontSizeSmall - 1
-                                                color: Theme.surfaceVariantText
+                                            RowLayout {
+                                                spacing: Theme.spacingM
+
+                                                StyledText {
+                                                    text: Tr.t("Version %1 (beta)").arg(win.pluginManifest.version || "?")
+                                                    font.pixelSize: Theme.fontSizeSmall - 1
+                                                    color: Theme.surfaceVariantText
+                                                }
+
+                                                StyledText {
+                                                    text: Tr.t("All releases") + " ↗"
+                                                    font.pixelSize: Theme.fontSizeSmall - 1
+                                                    font.weight: Font.DemiBold
+                                                    color: Theme.primary
+
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        anchors.margins: -4
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: Qt.openUrlExternally(win.githubUrl + "/releases")
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -4861,10 +4879,10 @@ FloatingWindow {
             }
         }
 
-        // ── Experimental-backend notice (Debian/Ubuntu, Arch) ───────────────
+        // ── Experimental-backend notice (Atomic Fedora) ───────────────
         Rectangle {
             Layout.fillWidth: true
-            visible: Backend.backendId !== "dnf" && win.experimentalDismissedVersion !== (win.pluginManifest.version || "")
+            visible: Backend.atomic && win.experimentalDismissedVersion === ""
             implicitHeight: aptNoticeRow.implicitHeight + Theme.spacingM * 2
             radius: Theme.cornerRadius
             color: Theme.withAlpha(Theme.secondary, 0.14)
@@ -4915,7 +4933,7 @@ FloatingWindow {
                     iconSize: 16
                     iconColor: Theme.surfaceVariantText
                     tooltipText: Tr.t("Dismiss")
-                    onClicked: PluginService.savePluginData("dankSoftwareDepot", "experimentalDismissedVersion", win.pluginManifest.version || "")
+                    onClicked: PluginService.savePluginData("dankSoftwareDepot", "experimentalDismissedVersion", win.pluginManifest.version || "dismissed")
                 }
             }
         }
@@ -5206,15 +5224,46 @@ FloatingWindow {
                     }
                 }
 
-                SelectableText {
+                // Bounded like the self-update notes below: a few releases at
+                // once ran past the bottom of the window, out of reach (#73)
+                DFlickable {
+                    id: whatsNewView
+
+                    Component.onCompleted: Ui.softenScrollbar(whatsNewView)
                     Layout.fillWidth: true
-                    Layout.bottomMargin: Theme.spacingS
+                    Layout.preferredHeight: Math.min(whatsNewText.implicitHeight, Math.max(140, win.height * 0.3))
                     visible: win.whatsNewOpen && win.whatsNewNotes !== ""
-                    textFormat: Text.RichText
-                    text: win.whatsNewNotes
-                    font.pixelSize: Theme.fontSizeMedium
-                    color: Theme.surfaceVariantText
-                    wrapMode: Text.WordWrap
+                    clip: true
+                    contentHeight: whatsNewText.implicitHeight
+                    // The wheel and the scrollbar scroll; a drag selects text
+                    interactive: false
+
+                    SelectableText {
+                        id: whatsNewText
+
+                        width: whatsNewView.width
+                        textFormat: Text.RichText
+                        text: win.whatsNewNotes
+                        font.pixelSize: Theme.fontSizeMedium
+                        color: Theme.surfaceVariantText
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                StyledText {
+                    Layout.bottomMargin: Theme.spacingS
+                    visible: whatsNewView.visible
+                    text: Tr.t("All releases") + " ↗"
+                    font.pixelSize: Theme.fontSizeSmall
+                    font.weight: Font.DemiBold
+                    color: Theme.primary
+
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Qt.openUrlExternally(win.githubUrl + "/releases")
+                    }
                 }
             }
         }

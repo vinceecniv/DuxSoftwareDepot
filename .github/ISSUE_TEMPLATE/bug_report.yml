@@ -5,9 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Four package managers and three experimental distributions sit behind
-        this plugin, so which one you are on usually decides where the fault
-        is. The fields below are the ones that make a report actionable.
+        Four package managers sit behind this plugin, so which distribution
+        you are on usually decides where the fault is. The fields below are the ones that make a report actionable.
 
   - type: textarea
     id: what
@@ -34,13 +33,12 @@ body:
     attributes:
       label: Distribution
       description: >
-        Everything outside plain Fedora is experimental, which is worth
-        knowing before anything else.
+        Which package manager is involved usually decides where to look.
       options:
         - Fedora (or Nobara, RHEL/CentOS family)
         - Atomic Fedora (Silverblue, Kinoite, Bazzite, Bluefin) — experimental
-        - Debian or Ubuntu — experimental
-        - Arch — experimental
+        - Debian or Ubuntu
+        - Arch
         - Something else
     validations:
       required: true

@@ -3,6 +3,14 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## Unreleased
+
+- **"What's new" scrolls.** Long notes ran past the bottom of the window. (#73)
+- **All releases are one click away,** from the notes and from About.
+- **Arch, Debian and Ubuntu are no longer experimental.** On Atomic Fedora the
+  notice stays away once dismissed.
+- **Category headings no longer flash while scrolling.** (#72)
+
 ## 2.8.0 — 2026-12-24
 
 Install several apps at once, and share your apps as a list.

@@ -52,8 +52,8 @@ The plugin is in **beta**: actively developed, and things may move around.
 |---|---|
 | Fedora, Nobara | Supported |
 | RHEL, CentOS Stream, AlmaLinux, Rocky | Supported through dnf 4, without package changelogs |
-| Debian, Ubuntu | Experimental |
-| Arch | Experimental. An update run is always the full upgrade (`pacman -Su`) |
+| Debian, Ubuntu | Supported |
+| Arch | Supported, tested in containers. An update run is always the full upgrade (`pacman -Su`) |
 | Atomic Fedora | Experimental. Changes go through `rpm-ostree` and land in the next boot |
 | Flatpak, AppImage, firmware | The same everywhere |
 | Snap | Beta, and not yet in daily use |
@@ -190,8 +190,8 @@ the others in `translations/`.
 
 ## Requirements
 
-- A Fedora-based distribution — or an atomic Fedora, Debian/Ubuntu or Arch
-  (all three experimental)
+- A Fedora-based distribution, Debian/Ubuntu or Arch — or an atomic Fedora
+  (experimental)
 - DMS ≥ 2.0 with the `sysupdate` daemon capability
 - `python3` and `flatpak`, optionally `fwupd`, optionally Homebrew, optionally
   `snapd` (with its socket enabled; on Fedora and Arch, snaps with classic

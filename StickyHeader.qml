@@ -8,6 +8,10 @@ Loader {
     property var rows: []
     property var headingOf: row => (row && row.sectionLabel) || ""
     property real barHeight: 48
+    // How far a heading row scrolls before its text is where the bar puts it:
+    // a row with space above its heading would otherwise pin too early, and
+    // show the heading twice.
+    property var leadOf: row => 0
     property Component content: null
 
     readonly property int headingIndex: {
@@ -18,26 +22,38 @@ Loader {
         // once against a list that has no items yet — no own item, so the bar
         // counts as needed and stays up until the first scroll.
         void view.contentHeight;
-        const top = view.indexAt(view.width / 2, view.contentY + 2);
+        let top = view.indexAt(view.width / 2, view.contentY + 2);
+        // Between two rows there is no item, and the bar blinked every time
+        // the edge passed through that gap (#72)
+        if (top < 0)
+            top = view.indexAt(view.width / 2, view.contentY + 2 + view.spacing);
         if (top < 0)
             return -1;
+        let coming = -1;
         for (let i = Math.min(top, rows.length - 1); i >= 0; i--) {
-            if (headingOf(rows[i]) !== "")
-                return i;
+            if (headingOf(rows[i]) === "")
+                continue;
+            // Not up at the bar yet: the heading before it still holds
+            const item = view.itemAtIndex(i);
+            if (item && item.y + leadOf(rows[i]) >= view.contentY - 0.5) {
+                coming = i;
+                continue;
+            }
+            return i;
         }
-        return -1;
+        return coming;
     }
 
     readonly property var heading: headingIndex >= 0 ? headingOf(rows[headingIndex]) : ""
 
     // In a categorized card layout, each delegate item contains the entire category card.
-    // The sticky header should appear as soon as the top of this category card scrolls past the top (own.y < view.contentY).
+    // The sticky header should appear as soon as the heading in it scrolls past the top.
     readonly property bool needed: {
         if (headingIndex < 0 || view === null)
             return false;
         void view.contentHeight;
         const own = view.itemAtIndex(headingIndex);
-        return !own || own.y < view.contentY - 0.5;
+        return !own || own.y + leadOf(rows[headingIndex]) < view.contentY - 0.5;
     }
 
     // When the next category card approaches, it pushes the sticky header up.
@@ -50,7 +66,7 @@ Loader {
             const item = view.itemAtIndex(i);
             if (!item)
                 return 0;
-            return Math.min(0, item.y - view.contentY - barHeight);
+            return Math.min(0, item.y + leadOf(rows[i]) - view.contentY - barHeight);
         }
         return 0;
     }

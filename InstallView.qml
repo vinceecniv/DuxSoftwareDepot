@@ -2232,6 +2232,8 @@ Item {
                 rows: view.listModel
                 headingOf: row => (row && (row.type === "category_card" || row.type === "header")) ? row : ""
                 barHeight: 48
+                // The card's topGap, less what centres its 32px heading in the bar
+                leadOf: row => row.headingOnly !== true ? 0 : (row.first === true ? Theme.spacingM : Theme.spacingM * 3 - 2) - 8
 
                 content: Component {
                     StyledRect {

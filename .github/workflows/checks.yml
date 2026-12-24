@@ -78,6 +78,9 @@ jobs:
       - name: AppImage update source, release file, download check and menu entry
         run: python3 scripts/test_appimage_manage.py
 
+      - name: Lists of apps, read safely and matched to this system
+        run: python3 scripts/test_app_list.py
+
       - name: Run starts an AppImage and installs nothing
         run: python3 scripts/test_appimage_run.py
 

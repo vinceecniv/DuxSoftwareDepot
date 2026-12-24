@@ -3,6 +3,7 @@ singleton Ui 1.0 Ui.qml
 singleton Backend 1.0 Backend.qml
 UpdaterWidget 1.0 UpdaterWidget.qml
 UpdaterWindow 1.0 UpdaterWindow.qml
+WindowPlacement 1.0 WindowPlacement.qml
 UpdaterSettings 1.0 UpdaterSettings.qml
 UpdateEngine 1.0 UpdateEngine.qml
 UpdateCard 1.0 UpdateCard.qml
@@ -32,3 +33,5 @@ TintedIconEffect 1.0 TintedIconEffect.qml
 SourcePickerDialog 1.0 SourcePickerDialog.qml
 RetrospectCard 1.0 RetrospectCard.qml
 ScreenshotDirector 1.0 ScreenshotDirector.qml
+AppListDialog 1.0 AppListDialog.qml
+AppListInstaller 1.0 AppListInstaller.qml

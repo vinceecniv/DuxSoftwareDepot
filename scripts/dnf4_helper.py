@@ -213,8 +213,8 @@ def make_base(cache_only, refresh, progress=None):
     return base
 
 
-def run(action, specs, dry_run=False, copr=""):
-    if copr and not dry_run and not enable_copr(copr):
+def run(action, specs, dry_run=False, coprs=()):
+    if not dry_run and not all(enable_copr(copr) for copr in coprs):
         emit({"event": "done", "ok": False, "failed": list(specs)})
         return 1
     downloads = DownloadProgress()
@@ -386,15 +386,15 @@ def main():
     dry_run = bool(argv) and argv[0] == "plan"
     if dry_run:
         argv = argv[1:]
-    copr = ""
-    if len(argv) > 2 and argv[1] == "--copr":
-        copr = argv[2]
+    coprs = []
+    while len(argv) > 2 and argv[1] == "--copr":
+        coprs.append(argv[2])
         argv = [argv[0]] + argv[3:]
-    if len(argv) < 2 or argv[0] not in ACTIONS or (copr and argv[0] != "install"):
+    if len(argv) < 2 or argv[0] not in ACTIONS or (coprs and argv[0] != "install"):
         print(__doc__, file=sys.stderr)
         return 2
     try:
-        return run(argv[0], argv[1:], dry_run, copr)
+        return run(argv[0], argv[1:], dry_run, coprs)
     except Exception as exc:
         emit({"event": "error", "message": str(exc)})
         emit({"event": "done", "ok": False, "failed": argv[1:]})

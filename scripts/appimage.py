@@ -12,6 +12,8 @@ Modes:
                                    ends with --move or --copy to say what
                                    becomes of a local file, as --replace does
   --install-github <owner/repo> [name]                             (NDJSON progress)
+  --install-source <name> <json>   install from a list of apps: {repo, pattern,
+                                   prerelease, file, options}       (NDJSON progress)
   --list                           registered AppImages (JSON)
   --check-updates                  pending updates for registered apps (JSON, cached 30 min)
   --update-ids <id...>             update registered apps            (NDJSON progress)
@@ -827,7 +829,7 @@ def _free_path(folder, name, src):
     raise OSError("no free name for " + base)
 
 
-def install_from(source, name, repo="", release=None, move=False):
+def install_from(source, name, repo="", release=None, move=False, extra=None):
     display = name or os.path.basename(source).replace(".AppImage", "").replace(".appimage", "")
     app_id = slugify(display)
     records = load_records()
@@ -887,6 +889,7 @@ def install_from(source, name, repo="", release=None, move=False):
         "source": source if re.match(r"^https?://", source) else "file",
         "installedAt": int(time.time()),
         "sizeBytes": os.path.getsize(dest),
+        **(extra or {}),
     }
     if not repo and fill_source(record):
         record["tag"] = release_link(source)[1]
@@ -913,6 +916,34 @@ def run_install_github(repo, name):
         emit({"event": "error", "message": f"release lookup failed: {exc}"})
         return
     install_from(release["url"], name or repo.split("/")[-1], repo=repo, release=release)
+
+
+def run_install_source(name, wanted):
+    """Install what an entry in a list of apps names (app_list.py). Unlike a
+    press on one app, nobody looks at which file is taken, so a release that
+    leaves doubt about it is not guessed at."""
+    repo, forge = appimage_source.normalize(wanted.get("repo")), ""
+    options = wanted.get("options") or ""
+    try:
+        appimage_desktop.parse_options(options)
+        if not repo:
+            raise RuntimeError("no update source")
+        if not appimage_source.kind(repo):
+            forge = appimage_source.detect(repo, http_json, look_at)
+            if not forge:
+                raise RuntimeError("no releases or download found there")
+        prerelease = wanted.get("prerelease") is True
+        pattern = wanted.get("pattern") or ""
+        release = resolve_release(repo, forge, prerelease, name=name, only=pattern,
+                                  previous=wanted.get("file") or "")
+        if not release["certain"]:
+            raise SourceProblem("several", "the release has several AppImages, and none is clearly this app")
+    except Exception as exc:
+        emit({"event": "error", "message": str(exc)})
+        sys.exit(1)
+    install_from(release["url"], name, repo=repo, release=release,
+                 extra={"forge": forge, "pattern": pattern, "prerelease": prerelease, "options": options,
+                        "remoteState": release.get("state", "")})
 
 
 def _invalidate_updates_cache():
@@ -1680,6 +1711,8 @@ def main():
         install_from(args[1], args[2] if len(args) >= 3 else "", move=move)
     elif mode == "--install-github" and len(args) >= 2:
         run_install_github(args[1], args[2] if len(args) >= 3 else "")
+    elif mode == "--install-source" and len(args) >= 3:
+        run_install_source(args[1], json.loads(args[2]))
     elif mode == "--list":
         run_list()
     elif mode == "--check-updates":

@@ -1243,6 +1243,9 @@ PluginComponent {
             }
         }
 
+        // How the window opens: "auto" (the compositor decides), "floating", "tiled"
+        readonly property string windowMode: pluginData.windowMode || "auto"
+
         // ── Automatic updates: off | notify | auto (auto-install flatpaks) ──────
         // A fresh install starts at "notify": finding updates and saying nothing
         // is the one behaviour nobody asks for. An explicit "off" is stored and
@@ -3480,6 +3483,11 @@ PluginComponent {
             // this app — see scripts/open.sh
             function openAppimage(path: string): void {
                 updaterWindow.openAppimageFile(path);
+            }
+
+            // A list of apps: a file or an https link
+            function openList(where: string): void {
+                updaterWindow.openAppList(where);
             }
 
             function updateFlatpakOne(appid: string): void {

@@ -85,6 +85,11 @@ Item {
     // {userInstalled, requiredBy, requiredByCount} — why this package is here
     property var provenance: null
 
+    // The + that adds the app to a selection, to install with others
+    property bool canSelect: false
+    property bool selected: false
+    signal selectToggled()
+
     signal installRequested(var source)
     signal updateRequested()
     signal holdToggleRequested()
@@ -443,28 +448,90 @@ Item {
             onWheel: wheel => wheel.accepted = true
         }
 
-        Image {
-            id: lightboxImage
+        // Two images take turns: the next one loads behind the one on show and
+        // fades in once it is there, so there is no empty moment in between
+        Item {
+            id: lightboxStage
+
+            property Image front: shotA
+            property Image back: shotB
+            readonly property string wanted: dialog.lightboxOpen ? dialog.screenshotSource(dialog.screenshotUrls[dialog.lightboxIndex]) : ""
+
             anchors.centerIn: parent
             width: parent.width - 110
             height: parent.height - 90
-            source: dialog.lightboxOpen ? dialog.screenshotSource(dialog.screenshotUrls[dialog.lightboxIndex]) : ""
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
             scale: dialog.lightboxOpen ? 1.0 : 0.92
-            opacity: dialog.lightboxOpen ? 1.0 : 0.0
             Behavior on scale { NumberAnimation { duration: Theme.longDuration; easing.type: Easing.OutCubic } }
-            Behavior on opacity { NumberAnimation { duration: Theme.mediumDuration } }
 
-            MouseArea {
+            onWantedChanged: {
+                if (wanted === "") {
+                    // Nothing of this app is left to flash by for the next one
+                    shotA.source = "";
+                    shotB.source = "";
+                } else if (front.source.toString() === "") {
+                    front.source = wanted;
+                } else {
+                    back.source = wanted;
+                    turn();
+                }
+            }
+
+            function turn() {
+                // A picture that cannot be read takes its turn as well: the old
+                // one staying would pass for the one asked for
+                if (wanted === "" || back.status === Image.Loading || back.status === Image.Null)
+                    return;
+                const next = back;
+                back = front;
+                front = next;
+            }
+
+            Image {
+                id: shotA
                 anchors.fill: parent
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                opacity: lightboxStage.front === shotA && status === Image.Ready ? 1 : 0
+                onStatusChanged: if (lightboxStage.back === shotA) lightboxStage.turn()
+                Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+            }
+
+            Image {
+                id: shotB
+                anchors.fill: parent
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                opacity: lightboxStage.front === shotB && status === Image.Ready ? 1 : 0
+                onStatusChanged: if (lightboxStage.back === shotB) lightboxStage.turn()
+                Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutQuad } }
+            }
+
+            // The right half of the picture is the next one, the left half the
+            // one before; beside the picture closes
+            MouseArea {
+                anchors.centerIn: parent
+                width: lightboxStage.front.paintedWidth
+                height: lightboxStage.front.paintedHeight
+                cursorShape: dialog.screenshotUrls.length > 1 ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: mouse => {
+                    if (dialog.screenshotUrls.length > 1)
+                        dialog.lightboxStep(mouse.x < width / 2 ? -1 : 1);
+                }
             }
         }
 
         DSpinner {
             anchors.centerIn: parent
-            visible: lightboxImage.status === Image.Loading
+            visible: shotA.status === Image.Loading || shotB.status === Image.Loading
             size: 40
+        }
+
+        DIcon {
+            anchors.centerIn: parent
+            visible: lightboxStage.front.status === Image.Error && shotA.status !== Image.Loading && shotB.status !== Image.Loading
+            name: "broken_image"
+            size: 48
+            color: "white"
         }
 
         DActionButton {
@@ -3093,6 +3160,18 @@ Item {
                                 onPressed: (m) => updateRip.trigger(m.x, m.y)
                                 onClicked: dialog.updateRequested()
                             }
+                        }
+
+                        DActionButton {
+                            visible: dialog.canSelect
+                            anchors.verticalCenter: parent.verticalCenter
+                            buttonSize: 32
+                            iconName: dialog.selected ? "check" : "add"
+                            iconSize: 18
+                            iconColor: dialog.selected ? Theme.primary : Theme.surfaceVariantText
+                            backgroundColor: Theme.withAlpha(dialog.selected ? Theme.primary : Theme.surfaceVariantText, 0.15)
+                            tooltipText: dialog.selected ? Tr.t("Remove from the selection") : Tr.t("Add to the selection")
+                            onClicked: dialog.selectToggled()
                         }
 
                         // Install buttons, one per source: Flathub (else the first

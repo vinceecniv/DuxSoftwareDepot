@@ -385,6 +385,20 @@ records = appimage.load_records()
 appimage.refresh_metadata(next(r for r in records if r["id"] == "fixed"))
 check("they survive an update", "--keep" in entry_of("fixed"), True)
 
+print("From a list of apps")
+data = image(entry=ENTRY.replace("Vito", "Listed"))
+RELEASE = [{"name": n, "size": len(data), "browser_download_url": "https://dl/" + n}
+           for n in ("Listed-2.AppImage", "Other-2.AppImage")]
+appimage.http_json = lambda url, timeout=20: {"tag_name": "v2", "published_at": "2026-12-01T00:00:00Z", "assets": RELEASE}
+appimage.download = lambda url, dest, total_hint=0: open(dest, "wb").write(data)
+events = run(appimage.run_install_source, "Something", {"repo": "o/things"})
+check("which file is not guessed", events[-1]["event"], "error")
+events = run(appimage.run_install_source, "Something", {"repo": "o/things", "file": "Listed-1.AppImage", "options": "--quiet"})
+check("the file it was says enough", events[-1]["event"], "done")
+check("options come along", ("--quiet" in entry_of("something"), only("something")["options"]), (True, "--quiet"))
+run(appimage.run_uninstall, "something")
+shutil.rmtree(HOME + "/.local/share/Trash")
+
 print("Coming from Gear Lever")
 theirs = put("Elsewhere.AppImage", image(entry=ENTRY.replace("Vito", "Else"), info=INFO))
 lever = put(".local/share/applications/else.desktop",

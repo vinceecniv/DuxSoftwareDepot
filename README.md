@@ -125,6 +125,19 @@ date. On DMS 2.2+, a run also shows in the island.
 |---|---|
 | **The storefront**, before you type anything. | **Software sources**, in one place. |
 
+### Lists of apps
+
+- **Install several at once**: press + on every app you want, from any source.
+  One that fails does not stop the rest
+- **Share your apps** as a file or as text, with a name, a description and a note
+  per app. Search and filter by source to pick what goes in. A list holds no
+  computer name, folders or commands
+- **Open a list** from a file, a link or pasted text. You first see what you
+  already have, what is ready and what is not available here, also when it was
+  made on another distribution
+- **You decide on the extras**: a Copr or start options are shown separately and
+  are off until you switch them on
+
 ### AppImages
 
 - **Install** from the catalogue, GitHub, a URL or a file. The app gets an icon and
@@ -157,6 +170,9 @@ date. On DMS 2.2+, a run also shows in the island.
 
 The gear holds all settings, and **Ctrl+K** finds every tab and action. The check
 interval and ignored packages stay in DMS.
+
+*Window* opens the app floating or tiled without a window rule, on niri, Hyprland,
+Sway, Scroll, Miracle and Mango.
 
 *Authorise with sudo* is for machines with a `NOPASSWD` sudoers rule: commands run
 through `sudo -n`, with the usual password prompt as the fallback.

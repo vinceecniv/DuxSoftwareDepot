@@ -27,6 +27,7 @@ PluginSettings {
     ToggleSetting { id: s_confirm; settingKey: "confirmBeforeUpdate"; label: Tr.t("Confirm before updating"); defaultValue: false; visible: false; height: 0 }
     ToggleSetting { id: s_tint; settingKey: "tintAppIcons"; label: Tr.t("Tint app icons with the theme colour"); defaultValue: true; visible: false; height: 0 }
     ToggleSetting { id: s_pill; settingKey: "pillOpensWindow"; label: Tr.t("Bar click opens window"); defaultValue: false; visible: false; height: 0 }
+    SelectionSetting { id: s_window; settingKey: "windowMode"; label: Tr.t("Window"); defaultValue: "auto"; visible: false; height: 0; options: [{label:"", value:""}] }
     SelectionSetting { id: s_auto; settingKey: "autoUpdateMode"; label: Tr.t("Automatic updates"); defaultValue: "notify"; visible: false; height: 0; options: [{label:"", value:""}] }
 
     // ── On the main bar ────────────────────────────────────
@@ -1228,6 +1229,77 @@ PluginSettings {
                                     }
                                 }
     
+                                // Floating or tiled (Middle - Stacked layout)
+                                Rectangle {
+                                    // Elsewhere windows float anyway, or cannot be asked to
+                                    visible: CompositorService.isNiri || CompositorService.isHyprland || CompositorService.isSway || CompositorService.isScroll || CompositorService.isMiracle || CompositorService.isMango
+                                    width: parent.width
+                                    height: windowModeCol.implicitHeight + Theme.spacingM * 2
+                                    radius: 4
+                                    color: Theme.withAlpha(Ui.chipSurface, 0.45)
+                                    border.width: 0
+
+                                    ColumnLayout {
+                                        id: windowModeCol
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.leftMargin: Theme.spacingM
+                                        anchors.rightMargin: Theme.spacingM
+                                        spacing: Theme.spacingS
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: Theme.spacingM
+
+                                            DIcon {
+                                                name: "select_window"
+                                                size: 20
+                                                color: Theme.primary
+                                            }
+
+                                            ColumnLayout {
+                                                Layout.fillWidth: true
+                                                spacing: 2
+
+                                                StyledText {
+                                                    text: Tr.t("Window")
+                                                    font.pixelSize: Theme.fontSizeMedium
+                                                    font.weight: Font.Medium
+                                                    color: Theme.surfaceText
+                                                }
+
+                                                StyledText {
+                                                    Layout.fillWidth: true
+                                                    text: Tr.t("Open the window floating or tiled, without a window rule.")
+                                                    font.pixelSize: Theme.fontSizeSmall
+                                                    color: Theme.surfaceVariantText
+                                                    wrapMode: Text.WordWrap
+                                                }
+                                            }
+                                        }
+
+                                        DDropdown {
+                                            readonly property var modes: [
+                                                { key: "auto", label: Tr.t("Follow the compositor") },
+                                                { key: "floating", label: Tr.t("Floating") },
+                                                { key: "tiled", label: Tr.t("Tiled") }
+                                            ]
+
+                                            Layout.fillWidth: true
+                                            compactMode: true
+                                            dropdownWidth: parent.width
+                                            options: modes.map(m => m.label)
+                                            currentValue: (modes.find(m => m.key === s_window.value) || modes[0]).label
+                                            onValueChanged: value => {
+                                                const picked = modes.find(m => m.label === value);
+                                                if (picked)
+                                                    s_window.value = picked.key;
+                                            }
+                                        }
+                                    }
+                                }
+
                                 // 10. Automatic updates (Last - Stacked layout)
                                 Rectangle {
                                     width: parent.width

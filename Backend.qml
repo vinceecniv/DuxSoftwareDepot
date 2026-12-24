@@ -403,6 +403,17 @@ Item {
         return privileged([python, packageHelper, "install", "--copr", project].concat(specs));
     }
 
+    // Several packages in one transaction, with the Copr projects some of them
+    // need, for a list of apps: one authorisation for all of it.
+    function listInstallCommand(projects, specs) {
+        if (projects.length === 0)
+            return helperCommand("install", specs);
+        const args = [];
+        for (const project of projects)
+            args.push("--copr", project);
+        return privileged([python, packageHelper, "install"].concat(args, specs));
+    }
+
     // Which updates are security fixes. Only the dnf family ships updateinfo
     // in a form we can read locally; elsewhere the answer is "unknown", which
     // the UI shows as no chip rather than as a reassuring absence.

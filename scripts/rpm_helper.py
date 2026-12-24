@@ -25,7 +25,7 @@ Usage: rpm_helper.py [plan] <install|remove|upgrade|downgrade> <spec>...
        rpm_helper.py install --copr <owner/project> <spec>...
        rpm_helper.py selftest
 
-`--copr` enables that Copr project before resolving, so installing something
+`--copr`, which can be repeated, enables that Copr project before resolving, so installing something
 found in Copr is one transaction and one password rather than two. It is an
 rpm-only option: Copr is a dnf-family thing and no other helper has an
 equivalent.
@@ -422,8 +422,8 @@ def expire_repos(base):
         emit({"event": "warning", "message": "could not expire repositories: %s" % exc})
 
 
-def run(action, specs, dry_run=False, copr=""):
-    if copr and not dry_run and not enable_copr(copr):
+def run(action, specs, dry_run=False, coprs=()):
+    if not dry_run and not all(enable_copr(copr) for copr in coprs):
         emit({"event": "done", "ok": False, "failed": list(specs)})
         return 1
     base = libdnf5.base.Base()
@@ -650,15 +650,15 @@ def main():
     dry_run = bool(argv) and argv[0] == "plan"
     if dry_run:
         argv = argv[1:]
-    copr = ""
-    if len(argv) > 2 and argv[1] == "--copr":
-        copr = argv[2]
+    coprs = []
+    while len(argv) > 2 and argv[1] == "--copr":
+        coprs.append(argv[2])
         argv = [argv[0]] + argv[3:]
-    if len(argv) < 2 or argv[0] not in ACTIONS or (copr and argv[0] != "install"):
+    if len(argv) < 2 or argv[0] not in ACTIONS or (coprs and argv[0] != "install"):
         print(__doc__, file=sys.stderr)
         return 2
     try:
-        return run(argv[0], argv[1:], dry_run, copr)
+        return run(argv[0], argv[1:], dry_run, coprs)
     except Exception as exc:  # any library error must still end the stream cleanly
         emit({"event": "error", "message": str(exc)})
         emit({"event": "done", "ok": False, "failed": argv[1:]})

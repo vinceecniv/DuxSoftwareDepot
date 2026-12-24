@@ -69,6 +69,7 @@ Item {
     function openBrewDetails(formula) {
         detailsDialog.entry = null;
         detailsDialog.brewFacts = formula;
+        detailsDialog.pick = formula.installed !== true && formula.linux !== false ? pickOfBrew(formula) : null;
         detailsDialog.open({
             id: formula.name,
             name: formula.name,
@@ -105,6 +106,7 @@ Item {
         failedInstallReason = "";
         detailsDialog.brewFacts = null;
         detailsDialog.entry = entry;
+        detailsDialog.pick = pickOf(entry);
         detailsDialog.open({
             id: entry.id,
             name: entry.name,
@@ -134,6 +136,7 @@ Item {
     function closeDialogs() {
         detailsDialog.close();
         offerDialog.close();
+        listDialog.close();
     }
 
     // ── Which source ─────────────────────────────────────────────────────────
@@ -169,8 +172,13 @@ Item {
         parent: view.overlayParent || view
 
         property var entry: null
+        // The app shown, as an entry for the list of apps
+        property var pick: null
 
         showInstallButtons: true
+        canSelect: pick !== null && !installedChipVisible
+        selected: pick !== null && view.basketKeys.has(listDialog.keyOf(pick.source))
+        onSelectToggled: view.toggleBasket(pick, true)
         installedChipVisible: entry ? view.isInstalled(entry) : false
         installedRefs: entry ? (entry.sources || []).filter(source => view.isSourceInstalled(entry, source)).map(source => source.ref) : []
         showOpenButton: entry !== null && entry.sources.some(s => s.kind === "flatpak" && view.installedFlatpaks.has(s.ref.toLowerCase()))
@@ -352,6 +360,139 @@ Item {
 
         onInstallRequested: (args, label) => view.installAppimage(args, label)
         onFlatpakInstallRequested: (path, label, appid, icon) => view.installFlatpakFile(path, label, appid, icon)
+    }
+
+    // ── Lists of apps ────────────────────────────────────────────────────────
+    // What was picked with + while searching (#63). It stays while the search
+    // changes, and until it is installed or cleared.
+    property var basket: []
+    readonly property var basketKeys: new Set(basket.map(app => listDialog.keyOf(app.source)))
+
+    // A search result as an entry for the list, or null for one that cannot
+    // be installed from here (an AppImage that is only a web page)
+    function pickOf(app) {
+        const choices = (app.sources || []).filter(s => s.ref && (s.kind !== "appimage" || s.repo));
+        if (choices.length === 0)
+            return null;
+        return {
+            name: app.name,
+            // Only the catalogue's ids mean the same app elsewhere
+            id: choices.some(s => s.kind === "flatpak") || (choices[0].kind === "dnf" && app.id !== choices[0].ref) ? app.id : "",
+            icon: app.icon || "",
+            summary: app.summary || "",
+            source: choices[0],
+            choices: choices
+        };
+    }
+
+    function pickOfBrew(formula) {
+        return {
+            name: formula.name || "",
+            summary: formula.desc || "",
+            source: { kind: "brew", source: "brew", ref: formula.name || "" }
+        };
+    }
+
+    function pickOfSnap(snap) {
+        return {
+            name: snap.title || snap.name || "",
+            summary: snap.summary || "",
+            icon: snap.iconUrl || "",
+            classic: snap.confinement === "classic",
+            source: { kind: "snap", source: "snap", ref: snap.name || "", classic: snap.confinement === "classic" }
+        };
+    }
+
+    // stay: the search field is left alone, for a + that is not in the results
+    function toggleBasket(pick, stay) {
+        const key = listDialog.keyOf(pick.source);
+        if (basketKeys.has(key)) {
+            basket = basket.filter(app => listDialog.keyOf(app.source) !== key);
+            return;
+        }
+        const copr = pick.source.kind === "copr" && pick.source.enabled !== true;
+        basket = basket.concat([Object.assign({ choices: [pick.source] }, pick, {
+            status: copr || pick.classic === true ? "extra" : "ready",
+            reason: copr ? "copr" : (pick.classic === true ? "classic" : "")
+        })]);
+        if (stay)
+            return;
+        // Ready for the next search: typing replaces this one
+        searchField.forceActiveFocus();
+        searchField.selectAll();
+    }
+
+    function openAppList(where) {
+        listDialog.openList(where);
+    }
+
+    AppListDialog {
+        id: listDialog
+
+        parent: view.overlayParent || view
+        basket: view.basket
+        runner: listInstaller
+        busyElsewhere: view.busyAction !== "" || view.appimageBusy !== ""
+
+        onInstallRequested: apps => {
+            view.busyAction = "list";
+            listInstaller.start(apps);
+        }
+        onBasketRemoved: key => {
+            view.basket = view.basket.filter(app => listDialog.keyOf(app.source) !== key);
+            if (view.basket.length > 0)
+                listDialog.apps = view.basket;
+            else
+                listDialog.close();
+        }
+        onBasketCleared: view.basket = []
+    }
+
+    AppListInstaller {
+        id: listInstaller
+
+        onFinished: (done, failed) => {
+            view.busyAction = "";
+            const gone = new Set(done.map(app => app.key));
+            view.basket = view.basket.filter(app => !gone.has(listDialog.keyOf(app.source)));
+            view._logList(done, true);
+            view._logList(failed, false);
+            view.lastInstallResult = [
+                done.length > 0 ? (done.length === 1 ? Tr.t("%1 installed ✓").arg(done[0].name) : Tr.t("%1 apps installed").arg(done.length)) + (staged ? " · " + Tr.t("takes effect after reboot") : "") : "",
+                failed.length > 0 ? Tr.t("%1 failed").arg(failed.length) : ""
+            ].filter(part => part !== "").join(" · ");
+            installedProcess.running = true;
+            appimageListProcess.running = true;
+            if (done.length > 0) {
+                view.softwareMutated();
+                if (staged)
+                    view.stagedChange();
+            }
+            resultClearTimer.restart();
+        }
+    }
+
+    function _logList(apps, ok) {
+        if (apps.length === 0 || !logger)
+            return;
+        const one = apps.length === 1;
+        const label = {
+            key: ok ? (one ? "Installed %1" : "Installed %1 apps") : (one ? "Could not install %1" : "Could not install %1 apps"),
+            args: [one ? apps[0].name : String(apps.length)]
+        };
+        const names = { flatpak: "Flatpak", appimage: "AppImage", brew: "Homebrew", snap: "Snap" };
+        const repos = { flatpak: "flatpak", appimage: "appimage", brew: "brew", snap: "snap" };
+        logger.record(ok ? "install" : "install-failed", (ok ? (one ? Tr.t("Installed %1") : Tr.t("Installed %1 apps")) : (one ? Tr.t("Could not install %1") : Tr.t("Could not install %1 apps"))).arg(label.args[0]), apps.map(app => ({
+            name: app.name,
+            id: app.source.kind === "appimage" ? app.name : app.source.ref,
+            repo: repos[app.source.kind] || "system",
+            from: "",
+            to: "",
+            source: names[app.source.kind] || "System",
+            status: ok ? "done" : "error",
+            reason: app.reason || "",
+            error: ok ? "" : app.reason || ""
+        })), 0, label);
     }
 
     function offerAppimageFile(path) {
@@ -537,6 +678,7 @@ Item {
     function openSnapDetails(snap) {
         detailsDialog.entry = null;
         detailsDialog.brewFacts = null;
+        detailsDialog.pick = snap.installed !== true ? pickOfSnap(snap) : null;
         detailsDialog.open({
             id: snap.name,
             name: snap.title || snap.name,
@@ -1718,7 +1860,7 @@ Item {
                 // need it.
                 Shortcut {
                     sequence: "Escape"
-                    enabled: view.visible && searchField.text !== "" && !detailsDialog.visible
+                    enabled: view.visible && searchField.text !== "" && !detailsDialog.visible && !listDialog.showing
                     onActivated: searchField.clear()
                 }
             }
@@ -1730,6 +1872,15 @@ Item {
                 iconColor: Theme.surfaceText
                 tooltipText: Tr.t("Software sources")
                 onClicked: view.sourcesRequested()
+            }
+
+            DActionButton {
+                buttonSize: 34
+                iconName: "playlist_add_check"
+                iconSize: 18
+                iconColor: listDialog.showing ? Theme.primary : Theme.surfaceText
+                tooltipText: Tr.t("Lists: install several apps, share yours or open one")
+                onClicked: listDialog.open()
             }
 
             DActionButton {
@@ -1876,7 +2027,8 @@ Item {
         // panel — phase stepper, animated wave bar and a detail row.
         Rectangle {
             Layout.fillWidth: true
-            visible: view.busyAction !== ""
+            // A list has its own line at the bottom
+            visible: view.busyAction !== "" && view.busyAction !== "list"
             implicitHeight: installProgressColumn.implicitHeight + Theme.spacingM * 2
             radius: Theme.cornerRadius
             color: Ui.cardSurface
@@ -2568,6 +2720,19 @@ Item {
                         onClicked: view.openBrewDetails(brewRowRoot.formula)
                     }
 
+                    DActionButton {
+                        visible: brewRowRoot.usable && brewRowRoot.formula.installed !== true && !!brewRowRoot.formula.name
+                        readonly property var pick: view.pickOfBrew(brewRowRoot.formula)
+                        readonly property bool on: pick !== null && view.basketKeys.has(listDialog.keyOf(pick.source))
+                        buttonSize: 28
+                        iconName: on ? "check" : "add"
+                        iconSize: 16
+                        iconColor: on ? Theme.primary : Theme.surfaceVariantText
+                        backgroundColor: on ? Theme.withAlpha(Theme.primary, 0.15) : "transparent"
+                        tooltipText: on ? Tr.t("Remove from the selection") : Tr.t("Add to the selection")
+                        onClicked: view.toggleBasket(pick)
+                    }
+
                     Rectangle {
                         id: brewInstallButton
                         visible: brewRowRoot.usable && brewRowRoot.formula.installed !== true
@@ -2864,6 +3029,19 @@ Item {
                     DSpinner {
                         visible: view.busyAction === "snap:" + (snapRowRoot.snap.name || "")
                         size: 16
+                    }
+
+                    DActionButton {
+                        visible: snapRowRoot.snap.installed !== true && !!snapRowRoot.snap.name
+                        readonly property var pick: view.pickOfSnap(snapRowRoot.snap)
+                        readonly property bool on: pick !== null && view.basketKeys.has(listDialog.keyOf(pick.source))
+                        buttonSize: 28
+                        iconName: on ? "check" : "add"
+                        iconSize: 16
+                        iconColor: on ? Theme.primary : Theme.surfaceVariantText
+                        backgroundColor: on ? Theme.withAlpha(Theme.primary, 0.15) : "transparent"
+                        tooltipText: on ? Tr.t("Remove from the selection") : Tr.t("Add to the selection")
+                        onClicked: view.toggleBasket(pick)
                     }
 
                     Rectangle {
@@ -3313,6 +3491,19 @@ Item {
                         }
                     }
 
+                    DActionButton {
+                        visible: pick !== null && resultRow.app.sources !== undefined && !resultRow.installed && !resultRow.busy
+                        readonly property var pick: view.pickOf(resultRow.app)
+                        readonly property bool on: pick !== null && view.basketKeys.has(listDialog.keyOf(pick.source))
+                        buttonSize: 28
+                        iconName: on ? "check" : "add"
+                        iconSize: 16
+                        iconColor: on ? Theme.primary : Theme.surfaceVariantText
+                        backgroundColor: on ? Theme.withAlpha(Theme.primary, 0.15) : "transparent"
+                        tooltipText: on ? Tr.t("Remove from the selection") : Tr.t("Add to the selection")
+                        onClicked: view.toggleBasket(pick)
+                    }
+
                     // One install button per available source — the source
                     // choice when software ships from multiple sources
                     Repeater {
@@ -3469,6 +3660,88 @@ Item {
                     active: view.searchMode && !view.awaitingResults && view.hasSnap && view.snapFilterWanted
                     visible: active
                     sourceComponent: snapPromptComponent
+                }
+            }
+        }
+
+        // ── The selection ────────────────────────────────────────────────────
+        Rectangle {
+            Layout.fillWidth: true
+            visible: view.basket.length > 0 || listInstaller.running
+            implicitHeight: basketRow.implicitHeight + Theme.spacingS * 2
+            radius: height / 2
+            color: Theme.withAlpha(Theme.primary, 0.14)
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: listDialog.open()
+            }
+
+            RowLayout {
+                id: basketRow
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Theme.spacingL
+                anchors.rightMargin: Theme.spacingS
+                spacing: Theme.spacingS
+
+                Row {
+                    spacing: -6
+
+                    Repeater {
+                        model: view.basket.slice(-5)
+
+                        delegate: Item {
+                            required property var modelData
+
+                            width: 24
+                            height: 24
+
+                            Image {
+                                id: basketLogo
+                                anchors.fill: parent
+                                source: modelData.icon ? (modelData.icon.indexOf("http") === 0 ? modelData.icon : "file://" + modelData.icon) : ""
+                                sourceSize.width: width
+                                sourceSize.height: height
+                                layer.enabled: Ui.tintAppIcons
+                                layer.effect: TintedIconEffect {}
+                            }
+
+                            DIcon {
+                                anchors.centerIn: parent
+                                visible: basketLogo.status !== Image.Ready
+                                name: "apps"
+                                size: 18
+                                color: Theme.primary
+                            }
+                        }
+                    }
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: listInstaller.running ? Tr.t("%1 of %2 done").arg(listInstaller.finishedCount).arg(listInstaller.total) + (listInstaller.currentName !== "" ? " · " + listInstaller.currentName : "")
+                        : Tr.t("%1 selected").arg(view.basket.length)
+                    textFormat: Text.PlainText
+                    font.pixelSize: Theme.fontSizeSmall
+                    font.weight: Font.Medium
+                    color: Theme.surfaceText
+                    elide: Text.ElideRight
+                }
+
+                DSpinner {
+                    visible: listInstaller.running
+                    size: 18
+                }
+
+                DButton {
+                    buttonHeight: 30
+                    text: listInstaller.running ? Tr.t("Details") : Tr.t("Review and install")
+                    backgroundColor: Theme.buttonBg
+                    textColor: Theme.buttonText
+                    onClicked: listDialog.open()
                 }
             }
         }

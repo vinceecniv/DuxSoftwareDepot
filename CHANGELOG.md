@@ -3,6 +3,22 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## 2.8.0 — 2026-12-24
+
+Install several apps at once, and share your apps as a list.
+
+- **Install several apps at once.** Press + on every app you want, from any
+  source, and install them together. (#63, thanks @slserg)
+- **Share your apps as a list.** Save it as a file or copy it as text, with
+  Flatpaks, system packages, AppImages and more in one list. (#63)
+- **Open a list from someone else.** You see what you have, what fits this
+  system and what does not, before anything is installed. (#63)
+- **Floating or tiled.** Choose in the settings how the window opens, without a
+  window rule.
+- **Screenshots are easier to browse.** Click left or right on the picture to
+  step, or beside it to close.
+- **Shortcuts to a tab work on Hyprland.** They ended up on the Updates tab.
+
 ## 2.7.0 — 2026-12-24
 
 Your AppImages no longer need Gear Lever next to the depot.

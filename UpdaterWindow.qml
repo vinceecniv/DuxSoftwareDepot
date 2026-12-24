@@ -25,6 +25,13 @@ FloatingWindow {
         id: focusProbe
     }
 
+    WindowPlacement {
+        title: win.title
+        open: win.visible
+        size: Qt.size(win.implicitWidth, win.implicitHeight)
+        mode: win.widgetRoot ? win.widgetRoot.windowMode : "auto"
+    }
+
     required property var store
     required property var engine
     property var firmware: null
@@ -2360,6 +2367,77 @@ FloatingWindow {
                                 }
                             }
 
+                            // Floating or tiled (Middle - Stacked layout)
+                            Rectangle {
+                                // Elsewhere windows float anyway, or cannot be asked to
+                                visible: CompositorService.isNiri || CompositorService.isHyprland || CompositorService.isSway || CompositorService.isScroll || CompositorService.isMiracle || CompositorService.isMango
+                                width: prefColumn.width
+                                height: windowModeCol.implicitHeight + Theme.spacingM * 2
+                                radius: 4
+                                color: Theme.withAlpha(Ui.chipSurface, 0.45)
+                                border.width: 0
+
+                                ColumnLayout {
+                                    id: windowModeCol
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    anchors.leftMargin: Theme.spacingM
+                                    anchors.rightMargin: Theme.spacingM
+                                    spacing: Theme.spacingS
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Theme.spacingM
+
+                                        DIcon {
+                                            name: "select_window"
+                                            size: 20
+                                            color: Theme.primary
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 2
+
+                                            StyledText {
+                                                text: Tr.t("Window")
+                                                font.pixelSize: Theme.fontSizeMedium
+                                                font.weight: Font.Medium
+                                                color: Theme.surfaceText
+                                            }
+
+                                            StyledText {
+                                                Layout.fillWidth: true
+                                                text: Tr.t("Open the window floating or tiled, without a window rule.")
+                                                font.pixelSize: Theme.fontSizeSmall
+                                                color: Theme.surfaceVariantText
+                                                wrapMode: Text.WordWrap
+                                            }
+                                        }
+                                    }
+
+                                    DDropdown {
+                                        readonly property var modes: [
+                                            { key: "auto", label: Tr.t("Follow the compositor") },
+                                            { key: "floating", label: Tr.t("Floating") },
+                                            { key: "tiled", label: Tr.t("Tiled") }
+                                        ]
+
+                                        Layout.fillWidth: true
+                                        compactMode: true
+                                        dropdownWidth: parent.width
+                                        options: modes.map(m => m.label)
+                                        currentValue: (modes.find(m => m.key === (win.widgetRoot ? win.widgetRoot.windowMode : "auto")) || modes[0]).label
+                                        onValueChanged: value => {
+                                            const picked = modes.find(m => m.label === value);
+                                            if (picked)
+                                                PluginService.savePluginData("dankSoftwareDepot", "windowMode", picked.key);
+                                        }
+                                    }
+                                }
+                            }
+
                             // 10. Automatic updates (Last - Stacked layout)
                             Rectangle {
                                 width: prefColumn.width
@@ -3417,11 +3495,15 @@ FloatingWindow {
     }
 
     // Fresh start on reopen: whenever the window opens (after having been
-    // closed) it shows the Updates tab. openTab() runs after this and can
-    // still select a specific tab explicitly.
+    // closed) it shows the Updates tab, or the one openTab() asked for. That
+    // is remembered rather than set, because the compositor decides when this
+    // runs: on Hyprland it is after openTab(), which it would undo.
+    property int _openAt: 0
     onVisibleChanged: {
+        if (!visible)
+            _openAt = 0;
         if (visible) {
-            tabs.currentIndex = 0;
+            tabs.currentIndex = Math.max(0, tabIds.indexOf(_openAt));
             refreshDashboard();
             // Throttled to a few hours inside the script, so this is a
             // question about state rather than a fetch
@@ -3571,7 +3653,22 @@ FloatingWindow {
         });
     }
 
+    // A list of apps from a file or a link (app_list.py); it shows what is in
+    // it, installing takes a press
+    function openAppList(where) {
+        if (!where)
+            return;
+        activate();
+        openTab(2);
+        Qt.callLater(() => {
+            const view = tabView(2);
+            if (view && view.openAppList)
+                view.openAppList(where);
+        });
+    }
+
     function openTab(id) {
+        _openAt = id;
         visible = true;
         const position = tabIds.indexOf(id);
         if (position === -1)

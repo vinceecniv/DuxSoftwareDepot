@@ -185,6 +185,15 @@ Recording is deliberately hard to fail with: it sits between the shell and a
 transaction that is really installing packages, so anything that goes wrong
 setting up the recording falls through to running the command untouched.
 
+The updater (`UpdaterCore`: engine, window, checks, IPC) does not belong to a
+pill. The bar can destroy a pill at any moment, and DMS's island rebuilds all
+its widgets whenever an icon in it comes or goes (issue #71). So
+`Backend.createCoreHost` builds one hidden copy of `UpdaterWidget.qml` that
+carries the updater, and the pills only show it. It has to be created there:
+an object stops working when the QML context that created it is gone, whatever
+its parent. The hidden copy goes when the plugin is unloaded, or half a minute
+after the last pill has, unless the window is open or a run is going.
+
 One thing to know when working on `Backend.qml`: it is a QML singleton, and
 `dms ipc call plugins reload` rebuilds the widget while keeping the singleton.
 Changes to it need the shell itself restarted. The same goes, less visibly,

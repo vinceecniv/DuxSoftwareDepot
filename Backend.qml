@@ -13,6 +13,19 @@ import qs.Services
 Item {
     id: backend
 
+    // The hidden copy of the widget that carries the updater. Built here, not
+    // by the pill that asks for it: an object lives in the QML context of
+    // whoever creates it, and stops working when that goes, whatever its
+    // parent is. This singleton stays as long as the shell does.
+    function createCoreHost(url, properties) {
+        const component = Qt.createComponent(url);
+        if (component.status !== Component.Ready) {
+            console.warn("dankSoftwareDepot: could not build the updater's host:", component.errorString());
+            return null;
+        }
+        return component.createObject(backend, properties);
+    }
+
     // "dnf" (Fedora/RHEL family, default), "apt" (Debian/Ubuntu family),
     // "pacman" (Arch family) or "ostree" (an atomic Fedora: Silverblue,
     // Kinoite, Bazzite, Bluefin — rpm packages, but no rpm transactions)

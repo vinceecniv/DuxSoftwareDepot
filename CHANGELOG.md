@@ -3,6 +3,11 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## Unreleased
+
+- **The window stays open with the pill in the island.** It closed, and a
+  running update was lost, when an icon appeared there. (#71)
+
 ## 2.6.3 — 2026-12-20
 
 - **AppImage updates no longer missed.** An older version you downloaded

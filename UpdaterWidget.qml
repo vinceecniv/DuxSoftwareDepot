@@ -35,13 +35,24 @@ PluginComponent {
         UpdaterCore {}
     }
 
+    // The hidden copy that carries the core (Backend.createCoreHost). It is on
+    // no bar, so it draws no pill and is nobody's popout.
+    property bool coreHost: false
+
     readonly property bool _sharesCores: typeof PluginService.getGlobalVar === "function" && typeof PluginService.setGlobalVar === "function"
 
     function _sharedCore() {
         return _sharesCores ? PluginService.getGlobalVar("dankSoftwareDepot", "core", null) : null;
     }
 
-    // A shell without global variables gets a core per copy, as before
+    // The bar may throw a pill away at any moment and build it again: DMS's
+    // island does so with every widget in it whenever an icon comes or goes. A
+    // core built by the pill went with it, window, run and all (#71). So the
+    // core belongs to a copy that is on no bar, and pills only show it.
+    //
+    // Without that (a shell still running the Backend from before an update in
+    // place) the pill builds the core itself, as it used to; a shell without
+    // global variables gets a core per copy.
     function _attachCore() {
         const shared = _sharedCore();
         if (shared === root.core && shared)
@@ -50,8 +61,22 @@ PluginComponent {
             root.core = shared;
             return;
         }
+        if (!root.coreHost && _sharesCores && typeof Backend.createCoreHost === "function") {
+            const host = Backend.createCoreHost(coreComponent.url, {
+                coreHost: true,
+                pluginId: "dankSoftwareDepot",
+                pluginService: PluginService
+            });
+            const hosted = _sharedCore();
+            if (hosted) {
+                root.core = hosted;
+                return;
+            }
+            if (host)
+                host.destroy();
+        }
         const built = coreComponent.createObject(root, {
-            owner: root
+            owner: root.coreHost ? null : root
         });
         if (!built) {
             console.warn("dankSoftwareDepot: could not build the updater");
@@ -90,6 +115,57 @@ PluginComponent {
     }
 
     Component.onCompleted: _attachCore()
+
+    // The core opens the popout of one pill, its owner. When that pill goes,
+    // another takes over: the one built in its place, or another monitor's.
+    function _claimCore() {
+        if (!root.coreHost && root.core && !root.core.owner)
+            root.core.owner = root;
+    }
+
+    Connections {
+        target: root.core
+        ignoreUnknownSignals: true
+
+        function onOwnerChanged() {
+            root._claimCore();
+        }
+    }
+
+    Component.onDestruction: {
+        if (root.core && root.core.owner === root)
+            root.core.owner = null;
+    }
+
+    // The hidden copy goes when the plugin is unloaded (disabled, or reloaded
+    // with a new version), taking the core along. The variable is cleared
+    // first: destroy() waits for the event loop, and a widget built in the
+    // meantime would settle on the old core.
+    function _retireHost() {
+        if (_sharedCore() === root.core)
+            PluginService.setGlobalVar("dankSoftwareDepot", "core", null);
+        root.destroy();
+    }
+
+    Connections {
+        target: PluginService
+        enabled: root.coreHost
+        ignoreUnknownSignals: true
+
+        function onPluginUnloaded(pluginId) {
+            if (pluginId === "dankSoftwareDepot")
+                root._retireHost();
+        }
+    }
+
+    // Also once no bar has shown a pill for a while (taken off the bar), but
+    // never under an open window or a run
+    Timer {
+        interval: 30000
+        repeat: true
+        running: root.coreHost && !!root.core && !root.core.owner && !root.core.inUse
+        onTriggered: root._retireHost()
+    }
 
     // From the popout's dashboard: this popout steps aside for the window
     function openRunStory(storyId) {
@@ -178,7 +254,10 @@ PluginComponent {
         }
     }
 
-    onCoreChanged: _applyPillVisibility()
+    onCoreChanged: {
+        _applyPillVisibility();
+        _claimCore();
+    }
 
     popoutWidth: 480
     popoutHeight: 0
@@ -408,8 +487,8 @@ PluginComponent {
     // per bar, so once per monitor, and each copy used to carry its own
     // updater: a run started on one monitor did not show on the others, and
     // every copy sent the same notification and ran the same checks (#58).
-    // Now the first copy builds one core and shares it through the plugin's
-    // global variables; every copy shows that one.
+    // Now there is one core, shared through the plugin's global variables;
+    // every copy shows that one. A hidden copy carries it, see _attachCore.
     //
     // Inline for the reason FedoraUpgradeJob is: an update in place rebuilds
     // only this file, so a new sibling file could not be found (#42). Inside,
@@ -502,7 +581,8 @@ PluginComponent {
     component UpdaterCore: Item {
         id: root
 
-        // The copy of the widget that built this core, and the settings the
+        // The pill whose popout this core opens (null for the moment between
+        // one pill and the next, see _claimCore), and the settings the
         // shell hands it, handed on once the core is complete so the
         // handlers for their arrival run as they do in a widget
         property var owner: null
@@ -514,8 +594,11 @@ PluginComponent {
         readonly property var firmwareItem: firmware
         readonly property var windowItem: updaterWindow
 
+        // An open window or work under way: not to be cleaned up
+        readonly property bool inUse: updaterWindow.visible || engine.running || fedoraUpgradeState.phase === "downloading"
+
         // The next copy builds a new core when this one goes, with the copy
-        // that built it (monitor unplugged, bar removed)
+        // that built it (plugin reloaded, last pill gone)
         Component.onDestruction: {
             _islandUnregister();
             if (typeof PluginService.getGlobalVar === "function" && PluginService.getGlobalVar("dankSoftwareDepot", "core", null) === root)
@@ -3772,7 +3855,7 @@ PluginComponent {
         readonly property int heldCount: heldSystemKeys.length
     }
 
-    horizontalBarPill: root.core ? horizontalPill : null
+    horizontalBarPill: root.core && !root.coreHost ? horizontalPill : null
 
     Component {
         id: horizontalPill
@@ -3816,7 +3899,7 @@ PluginComponent {
         }
     }
 
-    verticalBarPill: root.core ? verticalPill : null
+    verticalBarPill: root.core && !root.coreHost ? verticalPill : null
 
     Component {
         id: verticalPill
@@ -3861,7 +3944,7 @@ PluginComponent {
     }
 
     // ── Compact popout ───────────────────────────────────────────────────────
-    popoutContent: root.core ? popoutComponent : null
+    popoutContent: root.core && !root.coreHost ? popoutComponent : null
 
     Component {
         id: popoutComponent

@@ -3,12 +3,14 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
-## Unreleased
+## 2.7.0 — 2026-12-24
+
+Your AppImages no longer need Gear Lever next to the depot.
 
 - **The window stays open with the pill in the island.** It closed, and a
   running update was lost, when an icon appeared there. (#71)
 - **AppImages find their own update source.** When the developer put it in
-  the file, updates work without linking a project. (#70)
+  the file, updates work without linking a project. (#70, thanks @slserg)
 - **AppImage updates from more places.** GitLab, Codeberg, Forgejo and
   fixed download links work too, with pre-releases if you want them.
 - **Start options for AppImages.** Set them once in the app's details; they

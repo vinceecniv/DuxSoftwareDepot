@@ -9,6 +9,15 @@ in-app when the plugin offers its own update.
   running update was lost, when an icon appeared there. (#71)
 - **AppImages find their own update source.** When the developer put it in
   the file, updates work without linking a project. (#70)
+- **AppImage updates from more places.** GitLab, Codeberg, Forgejo and
+  fixed download links work too, with pre-releases if you want them.
+- **Start options for AppImages.** Set them once in the app's details; they
+  stay after an update.
+- **Coming from Gear Lever is easy.** Your AppImages are listed with the
+  update source you set there, also those outside the AppImages folder.
+- **A removed AppImage goes to the trash.**
+- **The details say why an AppImage gets no updates**, such as a release
+  with several apps.
 - **AppImage menu entries are complete.** Start options, file types and
   login links work now, also for apps you already installed.
 - **The right AppImage from every release.** Projects with several apps, or

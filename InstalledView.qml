@@ -166,9 +166,15 @@ Item {
         // source it was passed is the one it came from
         installedRefs: entryId !== "" ? [entryId] : []
         showOpenButton: entryIsFlatpak || entryIsAppimage
-        openCommand: entryIsAppimage && entry.file ? [entry.file] : []
+        openCommand: entryIsAppimage && entry.file ? (appimageRecord.command || [entry.file]) : []
         showUpdateSource: entryIsAppimage
+        // The helper's record, for what only AppImages have
+        readonly property var appimageRecord: (entryIsAppimage && entry.record) || ({})
         updateSourceRepo: entryIsAppimage ? (entry.repo || "") : ""
+        updateSourcePattern: appimageRecord.pattern || ""
+        updateSourcePrerelease: appimageRecord.prerelease === true
+        updateSourceProblem: appimageRecord.problem || ""
+        startOptions: appimageRecord.options || ""
         busy: entryId !== "" && view.busyAction.endsWith(":" + entryId)
         busyDetail: view.mutationProgress
         busyFraction: view.mutationFraction
@@ -209,10 +215,26 @@ Item {
             });
         }
 
-        onUpdateSourceSaveRequested: link => {
+        onUpdateSourceSaveRequested: (link, pattern, prerelease) => {
             updateSourceStatus = "saving";
-            appimageRepoProcess.command = [Backend.python, Qt.resolvedUrl("scripts/appimage.py").toString().replace("file://", ""), "--set-repo", entryId, link];
+            appimageRepoProcess.command = [Backend.python, Qt.resolvedUrl("scripts/appimage.py").toString().replace("file://", ""), "--set-repo", entryId, link, pattern, prerelease ? "1" : "0"];
             appimageRepoProcess.running = true;
+        }
+
+        onStartOptionsSaveRequested: options => {
+            startOptionsStatus = "saving";
+            appimageOptionsProcess.command = [Backend.python, Qt.resolvedUrl("scripts/appimage.py").toString().replace("file://", ""), "--set-options", entryId, options];
+            appimageOptionsProcess.running = true;
+        }
+
+        // The popup shows a copy of the row, so what was saved goes into both
+        function patchAppimage(repo, changes) {
+            if (!entryIsAppimage)
+                return;
+            entry = Object.assign({}, entry, {
+                repo: repo,
+                record: Object.assign({}, entry.record || {}, changes)
+            });
         }
 
         // Stays open with the progress while it removes, and closes once it
@@ -430,7 +452,40 @@ Item {
         }
     }
 
-    // Save the GitHub update source chosen in the details popup
+    // Where a project lives, for the link in its details. A fixed download
+    // link is no page to visit.
+    function appimageHomepage(rec) {
+        const repo = rec.repo || "";
+        if (repo === "" || /\.(appimage|zsync)$/i.test(repo) || rec.forge === "url")
+            return "";
+        return repo.indexOf("://") >= 0 ? repo : "https://github.com/" + repo;
+    }
+
+    Process {
+        id: appimageOptionsProcess
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let result = null;
+                try {
+                    result = JSON.parse(text);
+                } catch (e) {
+                }
+                if (result && result.ok === true) {
+                    detailsDialog.patchAppimage(detailsDialog.updateSourceRepo, {
+                        options: result.options,
+                        command: result.command
+                    });
+                    detailsDialog.startOptionsStatus = "done";
+                    view.reload();
+                } else {
+                    detailsDialog.startOptionsStatus = "error:" + ((result && result.error) || Tr.t("script failed"));
+                }
+            }
+        }
+    }
+
+    // Save the update source chosen in the details popup
     Process {
         id: appimageRepoProcess
 
@@ -442,10 +497,11 @@ Item {
                 } catch (e) {
                 }
                 if (result && result.ok === true) {
-                    if (detailsDialog.entry && detailsDialog.entry.kind === "appimage")
-                        detailsDialog.entry = Object.assign({}, detailsDialog.entry, {
-                            repo: result.repo
-                        });
+                    detailsDialog.patchAppimage(result.repo, {
+                        pattern: result.pattern,
+                        prerelease: result.prerelease,
+                        problem: result.problem
+                    });
                     detailsDialog.updateSourceStatus = "done";
                     view.softwareMutated();
                 } else {
@@ -515,16 +571,17 @@ Item {
                     id: rec.id,
                     name: rec.name,
                     summary: "AppImage",
-                    version: rec.tag || "",
+                    version: rec.tag || rec.version || "",
                     origin: "appimage",
                     sizeBytes: rec.sizeBytes || 0,
                     updatedTs: rec.installedAt || 0,
                     file: rec.file || "",
                     repo: rec.repo || "",
+                    record: rec,
                     info: {
                         name: rec.name,
                         summary: "",
-                        homepage: rec.repo ? ("https://github.com/" + rec.repo) : "",
+                        homepage: view.appimageHomepage(rec),
                         icon: rec.icon || "",
                         releases: []
                     }
@@ -758,17 +815,18 @@ Item {
                         id: rec.id,
                         name: rec.name,
                         summary: "AppImage",
-                        version: rec.tag || "",
+                        version: rec.tag || rec.version || "",
                         origin: "appimage",
                         sizeBytes: rec.sizeBytes || 0,
                         updatedTs: rec.installedAt || 0,
                         file: rec.file || "",
                         repo: rec.repo || "",
+                    record: rec,
                         section: sec,
                         info: {
                             name: rec.name,
                             summary: "",
-                            homepage: rec.repo ? ("https://github.com/" + rec.repo) : "",
+                            homepage: view.appimageHomepage(rec),
                             icon: ""
                         }
                     };

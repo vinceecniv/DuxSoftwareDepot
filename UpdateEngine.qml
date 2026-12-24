@@ -403,6 +403,8 @@ Item {
     property var _snapOps: ({})          // name -> {weight, fraction, done}
     property bool _snapDownloading: false
     property var _appimageItems: []
+    // An AppImage that was open goes on as the old version until restarted
+    signal updatedWhileOpen(string name)
     property var _aiOps: ({})            // id -> {weight, fraction, done}
     property string _aiCurrentId: ""
     property string _daemonKind: "dnf"    // which daemon pass is active: dnf | shell
@@ -2811,6 +2813,8 @@ Item {
             }
             if (event.ok === true) {
                 completedCount++;
+                if (event.running === true)
+                    updatedWhileOpen((_appimageItems.find(a => a.id === event.id) || {}).name || event.id);
                 _setItem("appimage/" + event.id, {
                     status: "done",
                     fraction: 1,

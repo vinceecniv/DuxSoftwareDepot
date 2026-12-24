@@ -92,12 +92,22 @@ Item {
     signal restoreRequested(var payload)
     signal opened()
 
-    // AppImage update source: a GitHub project whose releases feed updates.
+    // AppImage update source: a project whose releases feed updates, or a
+    // fixed download link.
     // The host binds the current repo and performs the save.
     property bool showUpdateSource: false
-    property string updateSourceRepo: ""       // "owner/repo" or ""
+    property string updateSourceRepo: ""       // "owner/repo" on GitHub, else a link
+    property string updateSourcePattern: ""    // the file to take from a release
+    property bool updateSourcePrerelease: false
+    // Why there is no update to offer: "" | several | pattern | arch | none
+    property string updateSourceProblem: ""
     property string updateSourceStatus: ""     // "" | saving | done | error:<msg>
-    signal updateSourceSaveRequested(string link)
+    signal updateSourceSaveRequested(string link, string pattern, bool prerelease)
+
+    // What the app is started with, on top of its own arguments
+    property string startOptions: ""
+    property string startOptionsStatus: ""     // as updateSourceStatus
+    signal startOptionsSaveRequested(string options)
 
     // The name a source goes by, not the id it is keyed on: the sizes line
     // read "fedora: 12 MB download" in every language, next to a translated
@@ -121,7 +131,7 @@ Item {
     // only the tab knows what is on the machine, and it knows it per source
     property var installedRefs: []
 
-    readonly property string updateSourceUrl: updateSourceRepo !== "" ? "https://github.com/" + updateSourceRepo : ""
+    readonly property string updateSourceUrl: updateSourceRepo === "" ? "" : (updateSourceRepo.indexOf("://") >= 0 ? updateSourceRepo : "https://github.com/" + updateSourceRepo)
 
     property string _confirmUninstall: ""
 
@@ -154,6 +164,7 @@ Item {
         reviewStars = 5;
         permsExpanded = false;
         updateSourceStatus = "";
+        startOptionsStatus = "";
         if ((appData.sources || []).some(s => s.kind === "flatpak" || s.kind === "dnf")) {
             loading = true;
             infoProcess.command = [Backend.python, scriptPath, "--appinfo", JSON.stringify({
@@ -1417,7 +1428,7 @@ Item {
                         }
                     }
 
-                    // AppImage update source (GitHub releases)
+                    // AppImage update source
                     StyledText {
                         visible: dialog.showUpdateSource
                         text: Tr.t("Update source")
@@ -1433,7 +1444,7 @@ Item {
 
                         StyledText {
                             width: parent.width
-                            text: Tr.t("Link a GitHub project to get updates from its releases.")
+                            text: Tr.t("Updates come from a project on GitHub, GitLab, Codeberg or Forgejo, or from a fixed download link.")
                             font.pixelSize: Theme.fontSizeSmall
                             color: Theme.surfaceVariantText
                             wrapMode: Text.WordWrap
@@ -1456,6 +1467,9 @@ Item {
 
                                     function onOpened() {
                                         repoField.text = dialog.updateSourceUrl;
+                                        patternField.text = dialog.updateSourcePattern;
+                                        prereleaseToggle.wanted = dialog.updateSourcePrerelease;
+                                        optionsField.text = dialog.startOptions;
                                     }
                                 }
                             }
@@ -1478,10 +1492,61 @@ Item {
                                     text: Tr.t("Save")
                                     backgroundColor: Theme.buttonBg
                                     textColor: Theme.buttonText
-                                    enabled: dialog.updateSourceStatus !== "saving" && repoField.text.trim() !== dialog.updateSourceUrl
-                                    onClicked: dialog.updateSourceSaveRequested(repoField.text.trim())
+                                    enabled: dialog.updateSourceStatus !== "saving" && (repoField.text.trim() !== dialog.updateSourceUrl || patternField.text.trim() !== dialog.updateSourcePattern || prereleaseToggle.wanted !== dialog.updateSourcePrerelease)
+                                    onClicked: dialog.updateSourceSaveRequested(repoField.text.trim(), patternField.text.trim(), prereleaseToggle.wanted)
                                 }
                             }
+                        }
+
+                        // Which file, for a project that publishes several
+                        RowLayout {
+                            width: parent.width
+                            spacing: Theme.spacingS
+                            visible: repoField.text.trim() !== ""
+
+                            DTextField {
+                                id: patternField
+                                Layout.fillWidth: true
+                                placeholderText: Tr.t("File name, if there are several: App-*.AppImage")
+                                FieldPlaceholder {
+                                    text: Tr.t("File name, if there are several: App-*.AppImage")
+                                }
+                            }
+
+                            StyledText {
+                                text: Tr.t("Pre-releases")
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.surfaceText
+                            }
+
+                            DToggle {
+                                id: prereleaseToggle
+                                property bool wanted: false
+                                hideText: true
+                                checked: wanted
+                                onToggled: checked => prereleaseToggle.wanted = checked
+                            }
+                        }
+
+                        StyledText {
+                            width: parent.width
+                            visible: text !== "" && dialog.updateSourceStatus !== "saving" && dialog.updateSourceStatus.indexOf("error:") !== 0
+                            text: {
+                                switch (dialog.updateSourceProblem) {
+                                case "several":
+                                    return Tr.t("The latest release has several AppImages. Enter the file name of this one to get updates.");
+                                case "pattern":
+                                    return Tr.t("The latest release has no file with this name.");
+                                case "arch":
+                                    return Tr.t("The latest release has no AppImage for this computer.");
+                                case "none":
+                                    return Tr.t("The latest release has no AppImage.");
+                                }
+                                return "";
+                            }
+                            font.pixelSize: Theme.fontSizeSmall - 1
+                            color: Theme.warning
+                            wrapMode: Text.WordWrap
                         }
 
                         StyledText {
@@ -1496,6 +1561,77 @@ Item {
                             width: parent.width
                             visible: dialog.updateSourceStatus.indexOf("error:") === 0
                             text: Tr.t("Could not set update source: %1").arg(dialog.updateSourceStatus.substring(6))
+                            font.pixelSize: Theme.fontSizeSmall - 1
+                            color: Theme.error
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+
+                    // What an AppImage is started with
+                    StyledText {
+                        visible: dialog.showUpdateSource
+                        text: Tr.t("Start options")
+                        font.pixelSize: Theme.fontSizeMedium
+                        font.weight: Font.DemiBold
+                        color: Theme.surfaceText
+                    }
+
+                    Column {
+                        width: parent.width
+                        spacing: Theme.spacingXS
+                        visible: dialog.showUpdateSource
+
+                        StyledText {
+                            width: parent.width
+                            text: Tr.t("Added every time the app starts from here or from the menu. Settings first, then options.")
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: Theme.surfaceVariantText
+                            wrapMode: Text.WordWrap
+                        }
+
+                        RowLayout {
+                            width: parent.width
+                            spacing: Theme.spacingS
+
+                            DTextField {
+                                id: optionsField
+                                Layout.fillWidth: true
+                                placeholderText: "NAME=value --option"
+                                FieldPlaceholder {
+                                    text: "NAME=value --option"
+                                }
+                            }
+
+                            DSpinner {
+                                visible: dialog.startOptionsStatus === "saving"
+                                size: 18
+                            }
+
+                            DButton {
+                                buttonHeight: 28
+                                horizontalPadding: Theme.spacingM
+                                iconName: "save"
+                                iconSize: 13
+                                text: Tr.t("Save")
+                                backgroundColor: Theme.buttonBg
+                                textColor: Theme.buttonText
+                                enabled: dialog.startOptionsStatus !== "saving" && optionsField.text.trim() !== dialog.startOptions
+                                onClicked: dialog.startOptionsSaveRequested(optionsField.text.trim())
+                            }
+                        }
+
+                        StyledText {
+                            width: parent.width
+                            visible: dialog.startOptionsStatus === "done"
+                            text: Tr.t("Start options saved.")
+                            font.pixelSize: Theme.fontSizeSmall - 1
+                            color: Theme.success
+                        }
+
+                        StyledText {
+                            width: parent.width
+                            visible: dialog.startOptionsStatus.indexOf("error:") === 0
+                            text: Tr.t("Could not save the start options: %1").arg(dialog.startOptionsStatus.substring(6))
                             font.pixelSize: Theme.fontSizeSmall - 1
                             color: Theme.error
                             wrapMode: Text.WordWrap

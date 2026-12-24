@@ -476,10 +476,12 @@ Item {
                                     return (size !== "" && dialog.info.kind === "bundle") ? line + " · " + size : line;
                                 }
                                 line = dialog.installedMatch ? Tr.t("You already have this one — replace it with this build?") : Tr.t("Install this AppImage into your AppImages folder?");
+                                if (dialog.info.foreignArch)
+                                    line = Tr.t("This AppImage is made for another type of computer (%1).").arg(dialog.info.foreignArch);
                                 return size !== "" ? line + " · " + size : line;
                             }
                             font.pixelSize: Theme.fontSizeSmall
-                            color: dialog.runFailed ? Theme.error : Theme.surfaceVariantText
+                            color: dialog.runFailed || (dialog.info && dialog.info.foreignArch) ? Theme.error : Theme.surfaceVariantText
                             wrapMode: Text.WordWrap
                         }
                     }

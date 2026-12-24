@@ -11,6 +11,7 @@ The entry comes out of a file nobody has vouched for. Whatever it says to
 start, the entry written here starts the AppImage itself.
 """
 import re
+import shlex
 
 MAIN = "Desktop Entry"
 
@@ -20,6 +21,9 @@ MAIN = "Desktop Entry"
 # someone just asked to have there.
 DROPPED = {"Name", "Exec", "Icon", "Type", "TryExec", "Path", "DBusActivatable", "Hidden",
            "NoDisplay", "OnlyShowIn", "NotShowIn", "X-AppImage-Managed", "X-AppImage-Version"}
+
+
+ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 
 
 def _parse(text):
@@ -71,19 +75,77 @@ def _quote(arg, always=False):
     return quoted.replace("\\", "\\\\")
 
 
+def _take_apart(value):
+    """(variables, program, arguments) of an Exec value."""
+    args = _split_exec(value)
+    variables = []
+    if args and args[0].rsplit("/", 1)[-1] == "env":
+        args = args[1:]
+        while args and ASSIGNMENT.match(args[0]):
+            variables.append(args.pop(0))
+    return variables, args[0] if args else "", args[1:]
+
+
+def _put_together(variables, program, args):
+    before = ["env"] + variables if variables else []
+    return " ".join([_quote(a) for a in before] + [_quote(program, always=True)] + [_quote(a) for a in args])
+
+
 def _exec_line(original, file_path):
     """`original` with its program replaced by the AppImage. Variables set
     through `env NAME=value` in front of it are kept."""
-    args = _split_exec(original)
-    before = []
-    if args and args[0].rsplit("/", 1)[-1] == "env":
-        rest = args[1:]
-        assigned = []
-        while rest and re.match(r"[A-Za-z_]\w*=", rest[0]):
-            assigned.append(rest.pop(0))
-        before, args = (["env"] + assigned if assigned else []), rest
-    program = _quote(file_path.replace("%", "%%"), always=True)
-    return " ".join([_quote(a) for a in before] + [program] + [_quote(a) for a in args[1:]])
+    variables, _program, args = _take_apart(original)
+    return _put_together(variables, file_path.replace("%", "%%"), args)
+
+
+def command(text, file_path):
+    """What a launcher runs for an entry that starts this file, as a list;
+    [file_path] when the entry does not say."""
+    main = next((entries for group, entries in _parse(text or "") if group == MAIN), [])
+    variables, program, args = _take_apart(dict(main).get("Exec", ""))
+    if program.replace("%%", "%") != file_path:
+        return [file_path]
+    args = [a.replace("%%", "%") for a in args if not re.fullmatch(r"%[a-zA-Z]", a)]
+    return (["env"] + variables if variables else []) + [file_path] + args
+
+
+def program(text):
+    """The file an entry starts."""
+    main = next((entries for group, entries in _parse(text) if group == MAIN), [])
+    return _take_apart(dict(main).get("Exec", ""))[1].replace("%%", "%")
+
+
+def parse_options(text):
+    """(variables, arguments) of start options as typed: NAME=value first,
+    then arguments. ValueError for a quote that is never closed."""
+    args = [a.replace("%", "%%") for a in shlex.split((text or "").replace("\n", " "))]
+    variables = []
+    while args and ASSIGNMENT.match(args[0]):
+        variables.append(args.pop(0))
+    return variables, args
+
+
+def change_options(text, old, new):
+    """An entry with the start options `old` taken out and `new` put in, in
+    every Exec line. All else stays as it is, so it is safe on an entry that
+    another program wrote or someone edited."""
+    old_variables, old_args = parse_options(old)
+    variables, args = parse_options(new)
+    lines = []
+    for line in text.splitlines():
+        m = re.match(r"\s*Exec\s*=\s*(.*)$", line)
+        if m:
+            has_variables, program, has = _take_apart(m[1])
+            has_variables = [v for v in has_variables if v not in old_variables]
+            for i in range(len(has) - len(old_args) + 1) if old_args else ():
+                if has[i:i + len(old_args)] == old_args:
+                    has = has[:i] + has[i + len(old_args):]
+                    break
+            # Before the files or links a launcher fills in
+            at = next((i for i, a in enumerate(has) if re.fullmatch(r"%[fFuU]", a)), len(has))
+            line = "Exec=" + _put_together(has_variables + variables, program, has[:at] + args + has[at:])
+        lines.append(line)
+    return "\n".join(lines) + "\n"
 
 
 def plain(record):
@@ -106,7 +168,13 @@ def plain(record):
 
 
 def build(record, original):
-    """The entry for `record`, from the text of the one in its image."""
+    """The entry for `record`, from the text of the one in its image, with
+    the start options someone set."""
+    text = _build(record, original)
+    return change_options(text, "", record["options"]) if record.get("options") else text
+
+
+def _build(record, original):
     groups = _parse(original or "")
     main = next((entries for group, entries in groups if group == MAIN), None)
     if not main or not dict(main).get("Exec"):

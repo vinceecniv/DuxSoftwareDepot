@@ -132,10 +132,12 @@ date. On DMS 2.2+, a run also shows in the island.
 - **Or just run it**: *Run* starts the file where it is and installs nothing
 - **Double-click** a `.appimage` to open it here, once you switch that on in the
   settings. Nothing in the file runs until you say so
-- **Updates** come from the GitHub project named in the AppImage, or the one you
-  link it to
-- **Uninstall** removes the file, its menu entry and its icon. AppImages you
-  already had are picked up too
+- **Updates** come from the project named in the AppImage, or the one you link it
+  to: GitHub, GitLab, Codeberg, Forgejo or a fixed download link
+- **Start options** go into the menu entry and stay after an update
+- **Uninstall** moves the file to the trash and removes its menu entry and icon.
+  AppImages you already had are picked up too, with the update source you set in
+  Gear Lever
 
 <img src="screenshots/appimage-install.png" alt="Opening an AppImage: run it, or replace the version already installed" width="480">
 
@@ -274,7 +276,7 @@ with the update checks; the table lists them all.
 | `flathub.org/api/v2` | install counts, download size, sandbox permissions, verified status | opening a Flatpak app's details |
 | `flathub.org/api/v2` | installs over the last month for the thousand most-installed apps, which is what orders the storefront | once a day, when the Install tab is loaded |
 | the screenshot URLs in AppStream data | the screenshots themselves, cached locally for 30 days | opening an app's details |
-| `appimage.github.io`, `api.github.com` | the AppImage catalogue and the releases of an AppImage's linked project | the Install tab and AppImage updates |
+| `appimage.github.io`, `api.github.com`, or the site you linked (GitLab, Codeberg, …) | the AppImage catalogue and the releases of an AppImage's linked project | the Install tab and AppImage updates |
 | `api.github.com` | for a package built from git, the notes of the release being installed or the commits between two snapshots | opening the details of such an update; cached a day, and a package not built from git never asks |
 | `api.github.com` | release notes for the dashboard: what a project published for that version, or the commits between two git builds | when updates are found and when a run starts or ends: at most eight requests each, forty with a GitHub login. *Release notes from the projects* in the settings switches it off |
 | `bodhi.fedoraproject.org` | which Fedora releases are current, for the release-upgrade notice | the upgrade check |

@@ -3407,6 +3407,18 @@ PluginComponent {
             }
         }
 
+        // Not a handler on the engine itself: after an update in place this
+        // file runs on the engine from before, and naming a signal that one
+        // does not have would keep the whole widget from loading
+        Connections {
+            target: engine
+            ignoreUnknownSignals: true
+
+            function onUpdatedWhileOpen(name) {
+                root.notify(Tr.t("Restart %1 to use the new version").arg(name), "");
+            }
+        }
+
         UpdaterWindow {
             id: updaterWindow
             store: store

@@ -155,9 +155,9 @@ print("The update source in the image (#70)")
 INFO = "gh-releases-zsync|o|vito|latest|Vito-*-x86_64.AppImage.zsync"
 one = image(info=INFO)
 source = put("Vito-1.0-x86_64.AppImage", one)
-check("repo and file pattern", appimage.embedded_source(source), ("o/vito", "Vito-*-x86_64.AppImage"))
-check("none", appimage.embedded_source(put("none", image())), ("", ""))
-check("nonsense is not a repo", appimage.embedded_source(put("odd", image(info="gh-releases-zsync|../..|a b|x"))), ("", ""))
+check("repo and file pattern", appimage.appimage_source.embedded(source), ("o/vito", "Vito-*-x86_64.AppImage", False))
+check("none", appimage.appimage_source.embedded(put("none", image())), ("", "", False))
+check("nonsense is not a repo", appimage.appimage_source.embedded(put("odd", image(info="gh-releases-zsync|../..|a b|x"))), ("", "", False))
 run(appimage.install_from, source, "Vito")
 check("installing from a file fills it in", only()["repo"], "o/vito")
 publish("o/vito", "v1", {"Vito-1.0-x86_64.AppImage": one})
@@ -285,6 +285,133 @@ releases["o/suite"] = releases["o/suite"][:1]
 appimage._invalidate_updates_cache()
 check("when nothing does, no update is offered",
       [u for u in run(appimage.run_check_updates)[0] if u["id"] == "my-thing"], [])
+
+source_mod = appimage.appimage_source
+
+print("Links that name an update source")
+for typed, want in [
+        ("o/vito", "o/vito"), ("https://github.com/o/vito/releases", "o/vito"), ("", ""),
+        ("https://gitlab.com/a/b/c/-/releases", "https://gitlab.com/a/b/c"),
+        ("https://codeberg.org/a/b/releases/download/v1/B.AppImage", "https://codeberg.org/a/b"),
+        ("https://codeberg.org/a/b.git", "https://codeberg.org/a/b"),
+        ("https://example.org/dl/App.AppImage", "https://example.org/dl/App.AppImage"),
+        ("http://example.org/dl/App.AppImage", None), ("not a link", None), ("file:///etc/passwd", None)]:
+    check(repr(typed), source_mod.normalize(typed), want)
+
+print("GitLab and Forgejo")
+gitlab = [{"tag_name": "v9", "upcoming_release": True, "released_at": "2027-01-01T00:00:00Z", "assets": {"links": []}},
+          {"tag_name": "v2", "released_at": "2026-12-10T00:00:00Z", "assets": {"links": [
+              {"name": "Linux", "direct_asset_url": "https://gitlab.com/x/App.x86_64.AppImage"},
+              {"name": "App.AppImage.sig", "direct_asset_url": "https://gitlab.com/x/App.AppImage.sig"}]}}]
+forgejo = [{"tag_name": tag, "prerelease": "rc" in tag, "published_at": "",
+            "assets": [{"name": "App.AppImage", "browser_download_url": "https://f/" + tag, "size": 5}] if has else []}
+           for tag, has in (("v3-rc", True), ("v2", False), ("v1", True))]
+asked = []
+
+
+def fake_forge(url, timeout=20):
+    asked.append(url)
+    return gitlab if "/api/v4/" in url else forgejo
+
+
+appimage.http_json = fake_forge
+appimage.look_at = lambda url: {"url": url, "size": 77, "published": 0, "etag": "", "type": ""}
+got = appimage.resolve_release("https://gitlab.com/group/sub/app")
+check("GitLab: file and size", (got["tag"], got["assetName"], got["size"]), ("v2", "App.x86_64.AppImage", 77))
+check("GitLab: nested project", "projects/group%2Fsub%2Fapp/releases" in asked[-1], True)
+check("Forgejo: stable, with an AppImage", appimage.resolve_release("https://codeberg.org/a/b")["tag"], "v1")
+check("Forgejo: with pre-releases", appimage.resolve_release("https://codeberg.org/a/b", prereleases=True)["tag"], "v3-rc")
+check("an unknown host is asked", source_mod.detect("https://git.example.org/a/b", fake_forge, None), "forgejo")
+try:
+    appimage.resolve_release("https://codeberg.org/a/b", only="Other-*.AppImage")
+    code = ""
+except source_mod.SourceProblem as exc:
+    code = exc.code
+check("a typed file name that matches nothing says so", code, "pattern")
+
+print("A fixed link")
+here = {"data": image(entry=ENTRY.replace("Vito", "Fixed"), pad=5), "stamp": 1_700_000_000}
+LINK = "https://example.org/Fixed.AppImage"
+
+
+def look_here(url):
+    return {"url": url, "size": len(here["data"]), "published": here["stamp"], "etag": "", "type": ""}
+
+
+def download_here(url, dest, total_hint=0):
+    with open(dest, "wb") as f:
+        f.write(here["data"])
+
+
+def fixed_updates():
+    appimage._invalidate_updates_cache()
+    return [u["id"] for u in run(appimage.run_check_updates)[0] if u["id"] == "fixed"]
+
+
+appimage.look_at, appimage.download = look_here, download_here
+run(appimage.install_from, put("f.AppImage", here["data"]), "Fixed")
+check("is accepted", run(appimage.run_set_repo, "fixed", LINK)[0]["ok"], True)
+check("the same file is no update", fixed_updates(), [])
+here.update(data=image(entry=ENTRY.replace("Vito", "Fixed"), pad=6), stamp=1_900_000_000)
+check("a new one is", fixed_updates(), ["fixed"])
+check("and installs", [e["ok"] for e in run(appimage.run_update_ids, ["fixed"]) if e["event"] == "ai-done"], [True])
+check("once", fixed_updates(), [])
+sha1 = hashlib.sha1(here["data"]).hexdigest()
+zsync = f"zsync: 0.6.2\nFilename: Fixed-2.0.AppImage\nLength: 5\nURL: Fixed-2.0.AppImage\nSHA-1: {sha1}\n\nbinary"
+appimage.read_link = lambda url: zsync.encode()
+got = appimage.resolve_link("https://example.org/dl/Fixed.zsync")
+check("a zsync file names the AppImage", (got["url"], got["tag"], got["digest"]),
+      ("https://example.org/dl/Fixed-2.0.AppImage", "2.0", "sha1:" + sha1))
+try:
+    source_mod.read_zsync("https://example.org/a.zsync", zsync.replace("URL: ", "URL: http://other.org/").encode())
+    refused = False
+except ValueError:
+    refused = True
+check("but not on an unprotected address", refused, True)
+
+print("Start options")
+saved = run(appimage.run_set_options, "vito", 'SCALE=2 --flag "two words"')[0]
+check("the command to open it with", saved["command"],
+      ["env", "SCALE=2", target, "serve", "--new", "--flag", "two words"])
+check("an entry someone edited keeps the rest", "X-Mine=1" in entry_of(), True)
+run(appimage.run_set_options, "vito", "--other")
+check("new options replace the old", ("--flag" in entry_of(), "SCALE" in entry_of(), "--other %U" in entry_of()),
+      (False, False, True))
+run(appimage.run_set_options, "vito", "")
+check("none leaves what the app says", f'Exec="{target}" serve --new %U' in entry_of().splitlines(), True)
+check("an open quote is refused", run(appimage.run_set_options, "vito", 'a "b')[0]["ok"], False)
+run(appimage.run_set_options, "fixed", "--keep")
+records = appimage.load_records()
+appimage.refresh_metadata(next(r for r in records if r["id"] == "fixed"))
+check("they survive an update", "--keep" in entry_of("fixed"), True)
+
+print("Coming from Gear Lever")
+theirs = put("Elsewhere.AppImage", image(entry=ENTRY.replace("Vito", "Else"), info=INFO))
+lever = put(".local/share/applications/else.desktop",
+            (f"[Desktop Entry]\nType=Application\nName=Else\nTryExec={theirs}\n"
+             f"Exec=env A=1 {theirs} --theirs %U\nIcon=x\n").encode())
+os.makedirs(HOME + "/.var/app/it.mijorus.gearlever/config")
+put(".var/app/it.mijorus.gearlever/config/gearlever.conf",
+    ("[app.%s.update_manager]\nmanager = CodebergUpdater\nrepo = a/b\nrepo_filename = App-*.AppImage\n"
+     "allow_prereleases = yes\n" % hashlib.md5(theirs.encode()).hexdigest()).encode())
+found = next((r for r in run(appimage.run_list)[0] if r["file"] == theirs), {})
+check("an app outside the folder is found", found.get("name"), "Else")
+check("with the source set there", [found.get(k) for k in ("repo", "pattern", "prerelease")],
+      ["https://codeberg.org/a/b", "App-*.AppImage", True])
+check("and opens the way its entry does", found.get("command"), ["env", "A=1", theirs, "--theirs"])
+run(appimage.run_set_options, found["id"], "--mine")
+with open(lever) as f:
+    text = f.read()
+check("options go into its own entry", ("--theirs --mine %U" in text, os.path.exists(appimage.desktop_path(found))),
+      (True, False))
+
+print("Removing")
+run(appimage.run_uninstall, "vito")
+trash = HOME + "/.local/share/Trash"
+check("the file goes to the trash", (os.path.exists(target), os.listdir(trash + "/files")), (False, ["Vito.AppImage"]))
+with open(trash + "/info/Vito.AppImage.trashinfo") as f:
+    check("which knows where it was", f.read().splitlines()[1], "Path=" + target)
+check("the entry is gone", os.path.exists(appimage.desktop_path({"id": "vito"})), False)
 
 shutil.rmtree(HOME)
 if failures:

@@ -68,7 +68,8 @@ selectable would stop being a card you can click.
 | `scripts/pkg_backend.py` | Per-distro metadata backend (search, sizes, inventory, holds, changelogs); also which packages own a launchable desktop entry |
 | `scripts/flatpak_helper.py` | libflatpak transactions with exact byte progress, end-of-life detection, and installing a `.flatpak` bundle or `.flatpakref` |
 | `scripts/fedora_upgrade.py` | The next Fedora release: what upgrading involves (libdnf5, no root), `dnf5 system-upgrade download` as events, and whether an upgrade waits for its reboot |
-| `scripts/appimage.py` | AppImage catalog, run/install/replace/update/uninstall, GitHub update sources, folder scanning, the `.appimage` association |
+| `scripts/appimage.py` | AppImage catalog, run/install/replace/update/uninstall, update sources, start options, folder scanning, the `.appimage` association |
+| `scripts/appimage_source.py` | Where an AppImage's updates come from: the info in the image, GitHub, GitLab, Forgejo, a fixed link or zsync file, and what was set in Gear Lever (only read) |
 | `scripts/appimage_desktop.py` | Builds an installed AppImage's menu entry from the one in its image; an entry the user edited is never rewritten |
 | `scripts/appimage_squashfs.py` | Reads the desktop entry and icon out of an AppImage's squashfs without running the image |
 | `scripts/repo_backend.py` | Software sources: repositories and Flatpak remotes, Copr, RPM Fusion, Flathub (dnf family only) |

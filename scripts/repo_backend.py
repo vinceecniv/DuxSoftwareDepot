@@ -6,7 +6,7 @@ to /etc/yum.repos.d and must therefore run under pkexec; those actions print
 NDJSON progress lines so the caller can show what happened and keep the tool's
 own words when it fails.
 
-Only the dnf family can be changed from here. Debian and Arch are listed
+Only the dnf family can be changed from here. Other families are listed
 read-only: an apt source is a file plus a signing key and a pacman repo lives
 in a single hand-edited pacman.conf, and offering half of either is worse than
 offering neither.
@@ -304,6 +304,9 @@ def read_all(backend):
         repos, error = list_apt_repos()
     elif backend == "pacman":
         repos, error = list_pacman_repos()
+    elif backend == "zypper":
+        import zypper_backend
+        repos, error = zypper_backend.repositories()
     elif backend == "ostree":
         repos, error = list_repo_files()
     else:
@@ -769,6 +772,12 @@ def write_action(argv):
     action = argv[0]
     rest = argv[1:]
 
+    if action not in ("flatpak-add", "flatpak-remove"):
+        import pkg_backend
+        if pkg_backend.detect() != "dnf":
+            _emit("error", message="Native repository changes require the DNF backend")
+            _emit("done", ok=False)
+            return 1
     if os.geteuid() != 0 and action != "flatpak-add" and action != "flatpak-remove":
         _emit("error", message="this action needs root")
         _emit("done", ok=False)
@@ -849,7 +858,8 @@ def main():
     if not argv:
         argv = ["list"]
     if argv[0] == "list":
-        backend = argv[1] if len(argv) > 1 else "dnf"
+        import pkg_backend
+        backend = argv[1] if len(argv) > 1 and argv[1] else pkg_backend.detect()
         sys.stdout.write(json.dumps(read_all(backend)) + "\n")
         return 0
     if argv[0] == "copr-search":

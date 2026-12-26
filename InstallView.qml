@@ -146,7 +146,7 @@ Item {
             id: entry.id,
             name: entry.name,
             iconPath: entry.icon || "",
-            sources: entry.sources || []
+            sources: (entry.sources || []).filter(Backend.canInstallSource)
         });
     }
 
@@ -1417,6 +1417,8 @@ Item {
     }
 
     function install(source, itemName, itemIcon) {
+        if (!Backend.canInstallSource(source))
+            return;
         if (source.kind === "appimage") {
             if (source.repo)
                 installAppimage(["--install-github", source.repo, itemName], itemName);
@@ -1663,10 +1665,14 @@ Item {
         case "error":
             _helperError = event.message || "";
             break;
+        case "transaction":
+            installStep = 2;
+            installFraction = Math.max(installFraction, (event.percent || 0) / 100);
+            installProgress = Tr.t("Applying changes…");
+            break;
         case "done":
-            // rpm-ostree writes the next boot rather than this one, and says
-            // so. Claiming the package is ready would be a claim about a
-            // system that does not have it yet.
+            if (installProcess._source === "System")
+                Backend.noteNativeResult(event);
             _staged = event.staged === true;
             break;
         }
@@ -3478,7 +3484,8 @@ Item {
                     }
 
                     Rectangle {
-                        visible: resultRow.installed
+                        readonly property bool pendingInstall: (resultRow.app.sources || []).some(s => s.kind === "dnf" && (Backend.pendingChange(s.ref) || {}).action === "install")
+                        visible: resultRow.installed || pendingInstall
                         Layout.preferredWidth: installedChip.implicitWidth + 14
                         Layout.preferredHeight: 20
                         radius: 10
@@ -3487,7 +3494,7 @@ Item {
                         StyledText {
                             id: installedChip
                             anchors.centerIn: parent
-                            text: Tr.t("Installed")
+                            text: parent.pendingInstall ? Tr.t("takes effect after reboot") : Tr.t("Installed")
                             font.pixelSize: Theme.fontSizeSmall - 2
                             color: Theme.success
                         }
@@ -3518,7 +3525,7 @@ Item {
                         model: {
                             if (resultRow.installed)
                                 return [];
-                            const sources = resultRow.app.sources || [];
+                            const sources = (resultRow.app.sources || []).filter(Backend.canInstallSource);
                             return sources.length > 1 ? [null] : sources;
                         }
 

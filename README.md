@@ -55,6 +55,8 @@ The plugin is in **beta**: actively developed, and things may move around.
 | Debian, Ubuntu | Supported |
 | Arch | Supported, tested in containers. An update run is always the full upgrade (`pacman -Su`) |
 | Atomic Fedora | Experimental. Changes go through `rpm-ostree` and land in the next boot |
+| openSUSE Leap 16.1 | Experimental. Zypper changes the running system |
+| openSUSE Leap 16.1 Micro (transactional) | Experimental. `transactional-update` stages changes in a Btrfs snapshot for the next boot |
 | Flatpak, AppImage, firmware | The same everywhere |
 | Snap | Beta, and not yet in daily use |
 
@@ -62,6 +64,19 @@ The plugin is in **beta**: actively developed, and things may move around.
 packages without a terminal* runs paru or yay in the background instead, without
 that review. `-git` packages are included once devel is on in your helper
 (`yay -Y --devel --save`, or `Devel` in `paru.conf`).
+
+**openSUSE Leap 16.1** supports browsing, installation, removal, selected
+updates and full system updates. On transactional Leap, a full update uses
+`UPDATE_METHOD` from the system configuration. For every package change,
+Dux runs `transactional-update --continue`. This creates a new snapshot from
+the system default, even if an automatic update or rollback selected it. The
+new snapshot becomes the default for the next boot. Dux does not reboot for you.
+
+Zypper can refuse a preview without root access. In that case Dux cannot list
+which additional packages a removal would affect. Repository changes and
+package downgrades are not available. Other openSUSE versions and systems
+where Dux cannot confirm the update mode are browse-only for native packages.
+Flatpak works independently.
 
 [PROTOCOL.md](docs/PROTOCOL.md) has the differences per backend.
 
@@ -190,29 +205,31 @@ the others in `translations/`.
 
 ## Requirements
 
-- A Fedora-based distribution, Debian/Ubuntu or Arch — or an atomic Fedora
-  (experimental)
+- A distribution from [What works where](#what-works-where)
 - DMS ≥ 2.0 with the `sysupdate` daemon capability
 - `python3` and `flatpak`, optionally `fwupd`, optionally Homebrew, optionally
   `snapd` (with its socket enabled; on Fedora and Arch, snaps with classic
   confinement also need `sudo ln -s /var/lib/snapd/snap /snap`)
-- Package-manager bindings for your distro:
+- Package-manager tools or bindings for your distro:
   - Fedora: `python3-libdnf5` (**not** part of a default install)
   - RHEL, CentOS Stream, AlmaLinux, Rocky: `python3-dnf` (always installed)
   - Atomic Fedora: nothing extra — `rpm-ostree` is the image's own tool
   - Debian/Ubuntu: `python3-apt` (usually preinstalled)
   - Arch: `pyalpm`
+  - Leap 16.1: `zypper` and `rpm`. The transactional variant uses its existing
+    `transactional-update`, `tukit`, `findmnt` and `btrfs` tools. Neither variant
+    needs PackageKit, a transactional wrapper or Python bindings for Zypper.
 - Flatpak bindings — PyGObject *and* the Flatpak typelib, which are two
   packages:
   - Fedora: `python3-gobject-base` (the typelib comes with `flatpak-libs`)
   - Debian/Ubuntu: `python3-gi` **and** `gir1.2-flatpak-1.0`, which `flatpak`
     does not pull in
   - Arch: `python-gobject`
+  - Leap 16.1: `python3-gobject` and `typelib-1_0-Flatpak-1_0`
 
-Without the package-manager bindings no system package can be installed,
-updated or removed; without the Flatpak ones no Flatpak can. The plugin checks
-both at startup and offers to install what is missing, naming the packages for
-your distribution.
+The plugin checks system and Flatpak requirements separately at startup.
+It offers to install missing packages where supported. On openSUSE, install
+missing requirements with the system tools.
 
 Optional, for AppImage icons on Python older than 3.14: `python3-zstandard`
 (`python-zstandard` on Arch). Most AppImages are zstd-compressed, and the

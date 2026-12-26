@@ -321,6 +321,8 @@
     "Search new software (%1 repos + Flathub)…": "Пошук нового ПЗ (репозиторії %1 + Flathub)…",
     "Type to search %1 repos and Flathub": "Введіть запит для пошуку в репозиторіях %1 і Flathub",
     "Report an issue": "Повідомити про проблему",
+    "Cannot determine the system update mode. System package changes are disabled.": "Не вдалося визначити режим оновлення системи. Зміни системних пакунків вимкнено.",
+    "You can browse %1 packages, but this version cannot install, remove or update them.": "Ви можете переглядати пакунки %1, але ця версія не дозволяє встановлювати, вилучати чи оновлювати їх.",
     "%1 support is experimental — please report anything that misbehaves.": "Підтримка %1 є експериментальною — повідомляйте про будь-які негаразди.",
     "Supports %1 packages, Flatpak, AppImage, Snap, Homebrew, Dux plugins and firmware.": "Підтримує пакети %1, Flatpak, AppImage, Snap, Homebrew, плагіни Dux і мікропрограми.",
     "the package helper could not start": "не вдалося запустити помічник пакетів",

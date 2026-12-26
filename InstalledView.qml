@@ -85,6 +85,7 @@ Item {
     // Fired when the change only exists in the next deployment, so the window
     // can raise its reboot notice (atomic systems)
     signal stagedChange()
+    signal removalFailed(string message)
 
     // Set from the command palette, so a query typed there carries over
     // into the tab that can search it properly
@@ -115,8 +116,11 @@ Item {
             // repository to offer, nothing that would be removed along with it
         } else {
             store.fetchChangelog(rowData.id);
-            loadRpmVersions(rowData.id, rowData.version);
-            loadRemovalImpact(rowData.id);
+            if (Backend.nativeChanges) {
+                if (!Backend.zypper)
+                    loadRpmVersions(rowData.id, rowData.version);
+                loadRemovalImpact(rowData.id);
+            }
             loadProvenance(rowData.id);
         }
         detailsDialog.open({
@@ -134,7 +138,7 @@ Item {
                 kind: "flatpak",
                 ref: rowData.id
             }] : ((rowData.kind === "appimage" || rowData.kind === "plugin" || rowData.kind === "brew" || rowData.kind === "snap") ? [] : [{
-                source: "fedora",
+                source: Backend.zypper ? "opensuse" : "fedora",
                 kind: "dnf",
                 ref: rowData.id
             }])
@@ -161,7 +165,7 @@ Item {
         // DMS's own screen — the button in the popup goes there — and there is
         // no version of "hold this plugin" that means anything.
         showHoldToggle: !entryIsAppimage && !entryIsPlugin && !entryIsBrew && !entryIsSnap
-        showUninstall: !entryIsPlugin && !entryIsBrew
+        showUninstall: !entryIsPlugin && !entryIsBrew && (entryIsFlatpak || entryIsAppimage || entryIsSnap || (Backend.nativeChanges && (Backend.pendingChange(entryId) || {}).action !== "remove"))
         // Everything reached from this tab is on the machine, and the one
         // source it was passed is the one it came from
         installedRefs: entryId !== "" ? [entryId] : []
@@ -206,6 +210,7 @@ Item {
         }
         noOlderVersions: entry !== null && !entryIsFlatpak && !entryIsAppimage && !entryIsSnap && Array.isArray(view.rpmVersions[entryId]) && view.rpmVersions[entryId].length === 0
         alsoRemoves: (entry !== null && !entryIsFlatpak && !entryIsAppimage && !entryIsSnap) ? (view.removalImpact[entryId] || []) : []
+        removalPreviewWarning: !entryIsFlatpak && !entryIsAppimage && !entryIsSnap ? view.removalWarning(entryId) : ""
         provenance: (entry !== null && !entryIsFlatpak && !entryIsAppimage && !entryIsSnap) ? (view.provenance[entryId] || null) : null
 
         onHoldToggleRequested: {
@@ -300,10 +305,18 @@ Item {
     // Asks the helper to resolve the removal without running it — no root,
     // no changes — so the popup can say what a click would cost before the
     // click happens.
+    function removalWarning(name) {
+        return removalPlanProcess._target === name ? removalPlanProcess._warning : "";
+    }
+
     function loadRemovalImpact(name) {
-        if (removalImpact[name] !== undefined || removalPlanProcess.running)
+        if (!Backend.nativeChanges || removalPlanProcess.running || (!Backend.zypper && removalImpact[name] !== undefined))
             return;
+        // A pending snapshot changes the solver input without changing the live RPMs.
+        if (Backend.zypper)
+            removalImpact = {};
         removalPlanProcess._target = name;
+        removalPlanProcess._warning = "";
         removalPlanProcess._others = [];
         removalPlanProcess.command = Backend.planCommand("remove", [name]);
         removalPlanProcess.running = true;
@@ -342,6 +355,7 @@ Item {
         id: removalPlanProcess
 
         property string _target: ""
+        property string _warning: ""
         property var _others: []
 
         stdout: SplitParser {
@@ -352,6 +366,8 @@ Item {
                 } catch (e) {
                     return;
                 }
+                if (Backend.zypper && (event.event === "warning" || event.event === "error"))
+                    removalPlanProcess._warning = event.message || "";
                 if (event.event !== "plan")
                     return;
                 const others = [];
@@ -688,7 +704,7 @@ Item {
                     name: name,
                     summary: summary,
                     version: pkg.version,
-                    origin: "fedora",
+                    origin: Backend.systemRepoLabel,
                     sizeBytes: pkg.sizeBytes || 0,
                     updatedTs: pkg.updatedTs || 0,
                     info: info
@@ -1114,6 +1130,8 @@ Item {
     }
 
     function uninstallRpm(name, displayName) {
+        if (!Backend.nativeChanges || (Backend.pendingChange(name) || {}).action === "remove")
+            return;
         busyAction = "uninstall:" + name;
         mutationProgress = Tr.t("Waiting for authorization…");
         mutationFraction = 0.02;
@@ -1132,6 +1150,8 @@ Item {
     }
 
     function downgradeRpm(name, version) {
+        if (!Backend.supportsAction("downgrade"))
+            return;
         busyAction = "downgrade:" + name;
         mutationProgress = Tr.t("Waiting for authorization…");
         mutationFraction = 0.02;
@@ -1317,7 +1337,17 @@ Item {
                 mutationProgress = Tr.t("Downloading") + " · " + Math.round(overall * 100) + "%";
             }
             break;
+        case "transaction":
+            mutationFraction = Math.max(mutationFraction, (event.percent || 0) / 100);
+            mutationProgress = Tr.t("Applying changes…");
+            break;
+        case "error":
+            if (Backend.zypper && mutationProcess._logItem && mutationProcess._logItem.source === "System")
+                view.removalFailed(event.message || Tr.t("failed"));
+            break;
         case "done":
+            if (mutationProcess._logItem && mutationProcess._logItem.source === "System")
+                Backend.noteNativeResult(event);
             // On an atomic system the package is gone from the next
             // deployment, not from the running one — it will still be in
             // this list until the machine reboots, which the notice explains
@@ -1943,7 +1973,11 @@ Item {
 
                                 StyledText {
                                     visible: (row.modelData.version || "") !== ""
-                                    text: row.modelData.version || ""
+                                    text: {
+                                        const item = row.modelData;
+                                        const pending = item.kind === "rpm" ? Backend.pendingLabel(item.id) : "";
+                                        return pending ? pending + " · " + Tr.t("takes effect after reboot") : (item.version || "");
+                                    }
                                     font.pixelSize: Theme.fontSizeSmall - 1
                                     color: Theme.surfaceVariantText
                                 }

@@ -321,6 +321,8 @@
     "Search new software (%1 repos + Flathub)…": "Cerca nuovo software (repository %1 + Flathub)…",
     "Type to search %1 repos and Flathub": "Digita per cercare nei repository %1 e su Flathub",
     "Report an issue": "Segnala un problema",
+    "Cannot determine the system update mode. System package changes are disabled.": "Impossibile determinare la modalità di aggiornamento del sistema. Le modifiche ai pacchetti di sistema sono disabilitate.",
+    "You can browse %1 packages, but this version cannot install, remove or update them.": "Puoi consultare i pacchetti di %1, ma questa versione non permette di installarli, rimuoverli o aggiornarli.",
     "%1 support is experimental — please report anything that misbehaves.": "Il supporto per %1 è sperimentale — segnala qualsiasi malfunzionamento.",
     "Supports %1 packages, Flatpak, AppImage, Snap, Homebrew, Dux plugins and firmware.": "Supporta pacchetti %1, Flatpak, AppImage, Snap, Homebrew, plugin Dux e firmware.",
     "the package helper could not start": "l'assistente dei pacchetti non è riuscito ad avviarsi",

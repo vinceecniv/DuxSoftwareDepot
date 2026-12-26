@@ -19,7 +19,7 @@ The file (`FORMAT`, version 1) is JSON:
     {"format": "dux-app-list", "version": 1, "name": …, "description": …,
      "apps": [{"name": …, "id": <AppStream id>, "note": …, "options": …,
                "from": {"type": "flatpak", "remote": …, "ref": …}
-                     | {"type": "system", "family": "dnf|apt|pacman", "ref": …, "repo": …}
+                     | {"type": "system", "family": "dnf|apt|pacman|zypper", "ref": …, "repo": …}
                      | {"type": "copr", "project": …, "ref": …}
                      | {"type": "appimage", "source": …, "pattern": …, "prerelease": …, "file": …}
                      | {"type": "brew"|"snap", "ref": …}}]}
@@ -132,8 +132,8 @@ def unpack(app):
     source = None
     if kind == "flatpak" and fits(FLATPAK_REF, ref) and fits(REMOTE, text.get("remote", "")):
         source = {"kind": "flatpak", "source": text["remote"], "ref": ref}
-    elif kind == "system" and fits(PACKAGE, ref) and text.get("family") in ("dnf", "apt", "pacman"):
-        source = {"kind": "dnf", "source": "fedora", "ref": ref, "family": text["family"],
+    elif kind == "system" and fits(PACKAGE, ref) and text.get("family") in ("dnf", "apt", "pacman", "zypper"):
+        source = {"kind": "dnf", "source": pkg_backend.system_source(text["family"]), "ref": ref, "family": text["family"],
                   "repo": clean(text.get("repo", ""), 80)}
     elif kind == "copr" and fits(PACKAGE, ref) and fits(COPR, text.get("project", "")):
         source = {"kind": "copr", "source": "copr", "ref": ref, "project": text["project"]}
@@ -298,7 +298,7 @@ class Machine:
     @property
     def by_package(self):
         return self._once("by_package", lambda: {
-            e["pkgname"]: e for e in self.catalog if e["source"] == "fedora" and e.get("pkgname")})
+            e["pkgname"]: e for e in self.catalog if pkg_backend.system_entry(e) and e.get("pkgname")})
 
     @property
     def flatpaks(self):
@@ -330,6 +330,9 @@ class Machine:
         return self._once("chosen", self._chosen)
 
     def _chosen(self):
+        if self.family == "zypper":
+            import zypper_backend
+            return zypper_backend.user_installed() or {}
         if self.family == "pacman":
             foreign = set(lines_of(["pacman", "-Qqm"]) or [])
             return {n: "aur" if n in foreign else "" for n in lines_of(["pacman", "-Qqe"]) or []}
@@ -370,6 +373,9 @@ class Machine:
         names = sorted(set(names))
         if not names:
             return set()
+        if self.family == "zypper":
+            import zypper_backend
+            return zypper_backend.available(names)
         try:
             if self.family == "pacman":
                 handle = pkg_backend._alpm()
@@ -464,7 +470,7 @@ def run_installed(machine):
     in_repos = machine.available([n for n, repo in machine.chosen.items() if repo != "aur"])
     for package, repo in machine.chosen.items():
         known, owner = machine.by_package.get(package, {}), owners.get(package)
-        source = {"kind": "dnf", "source": "fedora", "ref": package, "family": machine.family, "repo": ""}
+        source = {"kind": "dnf", "source": pkg_backend.system_source(machine.family), "ref": package, "family": machine.family, "repo": ""}
         reason = ""
         copr = re.fullmatch(r"copr(?:dep)?:[^:]+:([^:]+):([^:]+)", repo)
         if copr:
@@ -511,7 +517,7 @@ def compare(entries, machine):
         if entry["source"]["kind"] == "flatpak" and not found:
             found = machine.by_id.get(entry["source"]["ref"].lower(), [])
         alternatives[id(entry)] = found
-        wanted += [f["pkgname"] for f in found if f["source"] == "fedora" and f.get("pkgname")]
+        wanted += [f["pkgname"] for f in found if pkg_backend.system_entry(f) and f.get("pkgname")]
     in_repos = machine.available(wanted)
 
     # Only what the catalogue does not list has to be asked after, together
@@ -573,7 +579,7 @@ def compare(entries, machine):
         state, reason = look(own)
         others = []
         for found in alternatives[id(entry)]:
-            system = found["source"] == "fedora"
+            system = pkg_backend.system_entry(found)
             ref = found.get("pkgname") if system else found["id"]
             if not ref:
                 continue
@@ -589,7 +595,7 @@ def compare(entries, machine):
         same_name = False
         if own["kind"] == "dnf" and own["family"] != here and not others and in_repos and own["ref"] in in_repos:
             # No id to go by, as for command-line tools: the name is all there is
-            others.append(dict(own, family=here, repo=""))
+            others.append(dict(own, family=here, source=pkg_backend.system_source(here), repo=""))
             same_name = True
         usable = [(s, look(s)[0]) for s in others]
         usable = [(s, found) for s, found in usable if found in ("installed", "ready")]

@@ -321,6 +321,8 @@
     "Search new software (%1 repos + Flathub)…": "新しいソフトウェアを検索（%1 リポジトリ + Flathub）…",
     "Type to search %1 repos and Flathub": "入力して %1 リポジトリと Flathub を検索",
     "Report an issue": "問題を報告",
+    "Cannot determine the system update mode. System package changes are disabled.": "システムの更新方式を判定できません。システムパッケージの変更は無効です。",
+    "You can browse %1 packages, but this version cannot install, remove or update them.": "%1 のパッケージを閲覧できますが、このバージョンではインストール、削除、更新はできません。",
     "%1 support is experimental — please report anything that misbehaves.": "%1 のサポートは実験的です。不具合があればご報告ください。",
     "Supports %1 packages, Flatpak, AppImage, Snap, Homebrew, Dux plugins and firmware.": "%1 パッケージ、Flatpak、AppImage、Snap、Homebrew、Dux プラグイン、ファームウェアに対応しています。",
     "the package helper could not start": "パッケージヘルパーを起動できませんでした",

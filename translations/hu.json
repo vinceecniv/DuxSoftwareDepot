@@ -321,6 +321,8 @@
     "Search new software (%1 repos + Flathub)…": "Új szoftver keresése (%1 tárolók + Flathub)…",
     "Type to search %1 repos and Flathub": "Gépeljen a(z) %1 tárolók és a Flathub kereséséhez",
     "Report an issue": "Hiba jelentése",
+    "Cannot determine the system update mode. System package changes are disabled.": "A rendszer frissítési módja nem állapítható meg. A rendszercsomagok módosítása le van tiltva.",
+    "You can browse %1 packages, but this version cannot install, remove or update them.": "Böngészheti a(z) %1 csomagjait, de ebben a verzióban nem telepítheti, távolíthatja el vagy frissítheti őket.",
     "%1 support is experimental — please report anything that misbehaves.": "A(z) %1 támogatása kísérleti — kérjük, jelezzen minden hibás működést.",
     "Supports %1 packages, Flatpak, AppImage, Snap, Homebrew, Dux plugins and firmware.": "Támogatja a(z) %1 csomagokat, a Flatpakot, az AppImage-et, a Snapet, a Homebrew-t, a Dux-bővítményeket és a firmware-t.",
     "the package helper could not start": "a csomagsegéd nem tudott elindulni",

@@ -305,13 +305,16 @@ PluginComponent {
             return total > 0 ? index / total : 0;
         }
 
+        readonly property bool supported: Backend.fedoraFamily && Backend.backendId === "dnf"
+        onSupportedChanged: if (supported) refreshStatus()
+
         function refreshStatus() {
-            if (!statusProc.running)
+            if (supported && !statusProc.running)
                 statusProc.running = true;
         }
 
         function startPlan() {
-            if (target <= 0 || phase === "downloading")
+            if (!supported || target <= 0 || phase === "downloading")
                 return;
             // Closed and reopened while the first look was still going: that
             // one answers, for the same release
@@ -327,7 +330,7 @@ PluginComponent {
         }
 
         function startDownload() {
-            if (!plan || !plan.ok || downloadProc.running)
+            if (!supported || !plan || !plan.ok || downloadProc.running)
                 return;
             error = "";
             stage = "";
@@ -352,7 +355,7 @@ PluginComponent {
         }
 
         function reboot() {
-            if (busy || phase !== "ready")
+            if (!supported || busy || phase !== "ready")
                 return;
             busy = true;
             actionProc.command = Backend.privileged(["dnf5", "offline", "reboot", "-y"]);
@@ -360,7 +363,7 @@ PluginComponent {
         }
 
         function cancel() {
-            if (busy || phase !== "ready")
+            if (!supported || busy || phase !== "ready")
                 return;
             busy = true;
             actionProc.command = Backend.privileged(["dnf5", "offline", "clean", "-y"]);
@@ -628,13 +631,55 @@ PluginComponent {
         // repopulates at its next check — until the service has real state the
         // snapshot is shown, so previously found updates reappear immediately.
         readonly property bool _serviceHasState: SystemUpdateService.lastCheckUnix > 0 || (SystemUpdateService.availableUpdates || []).length > 0
+        // Some Dux Shell versions only parse stream/update-list. Leap puts
+        // that list inside update-status. Keep the daemon's check schedule,
+        // and only consult the local cache when it returned no native rows.
+        readonly property bool useZypperFallback: Backend.backendId === "zypper" && !Backend.replaying
+            && !(SystemUpdateService.availableUpdates || []).some(p => p.repo !== "flatpak")
+        property var zypperUpdates: []
+        onUseZypperFallbackChanged: {
+            if (useZypperFallback)
+                zypperCheck.restart();
+            else
+                zypperUpdates = [];
+        }
+
+        Timer {
+            id: zypperCheck
+            interval: 400
+            onTriggered: {
+                if (root.useZypperFallback && !SystemUpdateService.isChecking)
+                    zypperProcess.running = true;
+            }
+        }
+
+        Process {
+            id: zypperProcess
+            command: [Backend.python, Backend.metadataHelper, "zypper-updates"]
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    if (!root.useZypperFallback)
+                        return;
+                    try {
+                        root.zypperUpdates = JSON.parse(text);
+                        store.refresh(root.pendingUpdates);
+                        sizesDebounce.restart();
+                    } catch (e) {
+                        console.warn("DuxSoftwareDepot: cannot read cached Zypper updates", e);
+                    }
+                }
+            }
+        }
+
         readonly property var pendingUpdates: {
             // A replay shows what was pending when the recording was taken. The
             // machine has moved on — those packages are installed — so the live
             // list would be the one thing in a simulated run that is not part of
             // the simulation.
-            const raw = Backend.replaying ? (Backend.simPackages || [])
+            let raw = Backend.replaying ? (Backend.simPackages || [])
                 : (_serviceHasState ? (SystemUpdateService.availableUpdates || []) : ((pluginData.updatesSnapshot || {}).packages || []));
+            if (useZypperFallback && !raw.some(p => p.repo !== "flatpak"))
+                raw = raw.concat(zypperUpdates.filter(p => !heldNames.has(p.name)));
             // The daemon can name the same package twice — one entry per
             // repository carrying it, which for a package in two enabled Coprs is
             // two. The list has always collapsed those, because it keys its rows
@@ -647,8 +692,13 @@ PluginComponent {
                 if (seen.has(key))
                     continue;
                 seen.add(key);
-                if (!Backend.replaying && _justUpdated(key, pkg.toVersion))
+                if (!Backend.replaying && Backend.transactional && key.indexOf("system/") === 0) {
+                    const change = Backend.pendingChange(store.stripArch(pkg.name));
+                    if (change && (change.action === "remove" || Backend.stagedVersion(change, pkg.toVersion)))
+                        continue;
+                } else if (!Backend.replaying && _justUpdated(key, pkg.toVersion)) {
                     continue;
+                }
                 out.push(pkg);
             }
             return out;
@@ -690,7 +740,7 @@ PluginComponent {
             const done = [];
             for (const item of engine.runItems || []) {
                 const state = engine.itemStates[item.key];
-                if (state && state.status === "done")
+                if (state && state.status === "done" && !state.staged && !state.nothingToDo)
                     done.push({
                         key: item.key,
                         to: (item.pkg && item.pkg.toVersion) || ""
@@ -792,6 +842,10 @@ PluginComponent {
             }
             return keys;
         }
+
+        // Browsing native updates still needs the actual count. Only the
+        // action button needs to know whether a run could do any work.
+        readonly property bool canRunUpdates: Backend.nativeChanges !== false || effectiveCount > pendingUpdates.filter(p => p.repo !== "flatpak" && !store.isHeld(p)).length
 
         readonly property int effectiveCount: {
             let count = 0;
@@ -1822,9 +1876,12 @@ PluginComponent {
         property bool staged: false
         // The popout's content, while there is one, for those same screenshots
         property var popoutItem: null
+        property string dismissedSnapshot: ""
         readonly property bool rebootRecommended: {
             if (staged)
                 return false;
+            if ((Backend.hasPendingSnapshot && dismissedSnapshot !== Backend.pendingSnapshot.default) || Backend.liveRebootNeeded)
+                return true;
             const flag = pluginData.rebootFlag;
             return !!(flag && flag.recommended && _bootId !== "" && flag.bootId === _bootId);
         }
@@ -1866,6 +1923,10 @@ PluginComponent {
         // system that is every install and every removal, so the tabs say so
         // rather than each inventing its own way to explain it.
         function noteStagedChange() {
+            if (Backend.transactional) {
+                Backend.refreshPending();
+                return;
+            }
             if (_bootId === "")
                 return;
             PluginService.savePluginData("dankSoftwareDepot", "rebootFlag", {
@@ -1875,6 +1936,8 @@ PluginComponent {
         }
 
         function dismissReboot() {
+            dismissedSnapshot = Backend.pendingSnapshot.default || "";
+            Backend.liveRebootNeeded = false;
             PluginService.savePluginData("dankSoftwareDepot", "rebootFlag", {});
             confirmReboot = false;
         }
@@ -2383,6 +2446,8 @@ PluginComponent {
         property bool _reopenChecked: false
 
         function _shellArrivedThisRun() {
+            if (Backend.transactional)
+                return false;
             for (const ri of engine.runItems || []) {
                 const repo = ri.pkg.repo;
                 if (repo === "flatpak" || repo === "firmware" || repo === "appimage" || repo === "aur")
@@ -3352,6 +3417,8 @@ PluginComponent {
                 if (engine.phase !== "verifying")
                     Backend.finishRecording();
                 root._quietNotificationsUntil = Date.now() + 30000;
+                if (root.useZypperFallback)
+                    zypperCheck.restart();
                 root._saveFailures();
                 // A run that finishes into verification has every system and
                 // Flatpak row sitting at "confirming" — that is what verification
@@ -3654,7 +3721,16 @@ PluginComponent {
                 root._saveUpdatesSnapshot();
             }
 
+            function onIsCheckingChanged() {
+                if (!SystemUpdateService.isChecking)
+                    Backend.refreshPending();
+                if (root.useZypperFallback && !SystemUpdateService.isChecking)
+                    zypperCheck.restart();
+            }
+
             function onLastCheckUnixChanged() {
+                if (root.useZypperFallback)
+                    zypperCheck.restart();
                 root._saveUpdatesSnapshot();
                 root._pruneRestoredFailures();
             }
@@ -4648,7 +4724,7 @@ PluginComponent {
                     width: parent.width
                     height: 42
                     spacing: Theme.spacingS
-                    visible: (core.effectiveCount > 0 && !(engine.phase !== "idle" && !engine.running && SystemUpdateService.isChecking)) || engine.running
+                    visible: (core.canRunUpdates && core.effectiveCount > 0 && !(engine.phase !== "idle" && !engine.running && SystemUpdateService.isChecking)) || engine.running
 
                     // Update All / Cancel / Confirm
                     Rectangle {

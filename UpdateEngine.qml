@@ -519,24 +519,49 @@ Item {
 
     // Re-plan when the pending list settles, never while a run is on: the
     // answer would be stale before it arrived.
-    onPendingUpdatesChanged: {
+    onPendingUpdatesChanged: _schedulePreview()
+    onHeldKeysChanged: if (Backend.zypper) _schedulePreview()
+
+    function _schedulePreview() {
         if (running)
             return;
         previewPlan = null;
+        previewWarning = "";
         previewDebounce.restart();
     }
 
+    // A named update must stay named, even when it happens to contain every
+    // visible row. Ignored packages can be absent from the daemon's list.
+    function _zyppAction(selected) {
+        return !selected && !(heldKeys || []).length && !(SettingsData.updaterIgnoredPackages || []).length ? "sysupgrade" : "upgrade";
+    }
+
+    function _zyppIgnored(name) {
+        if (!Backend.zypper)
+            return false;
+        const ignored = SettingsData.updaterIgnoredPackages || [];
+        return ignored.includes(name) || ignored.includes(_stripArch(name));
+    }
+
+    property string _nativeAction: "upgrade"
+    property var _zyppResult: null
+    property string previewWarning: ""
+
     function _startPreview() {
-        if (running || previewProcess.running)
+        if (running)
             return;
+        if (previewProcess.running) {
+            previewDebounce.restart();
+            return;
+        }
+        previewPlan = null;
+        previewWarning = "";
         // A replay's list is a recording of another moment; resolving its
         // names against this machine answered for the few that happen to be
         // pending here ("3 packages" under a list of 104), which describes
         // neither the replay nor the machine
-        if (Backend.replaying) {
-            previewPlan = null;
+        if (Backend.replaying || !Backend.nativeChanges)
             return;
-        }
         const names = [];
         const held = new Set(heldKeys || []);
         for (const pkg of pendingUpdates || []) {
@@ -547,19 +572,17 @@ Item {
             // daemon pass, which has no plan to preview
             if (pkg.repo === "aur")
                 continue;
-            if (!held.has("system/" + _stripArch(pkg.name)))
+            if (!held.has("system/" + _stripArch(pkg.name)) && !_zyppIgnored(pkg.name))
                 names.push(pkg.name);
         }
-        if (names.length === 0) {
-            previewPlan = null;
+        if (names.length === 0)
             return;
-        }
         previewProcess._selected = new Set(names.map(n => _stripArch(n)));
         // pacman: the whole upgrade the run will do, which is more than the
         // list whenever the repositories have moved since its check
         previewProcess.command = Backend.instrument("plan", Backend.backendId === "pacman"
             ? Backend.planCommand("sysupgrade", _pacmanLeaveAlone())
-            : Backend.planCommand("upgrade", names));
+            : Backend.planCommand(Backend.zypper ? _zyppAction(false) : "upgrade", names));
         previewProcess.running = true;
     }
 
@@ -576,6 +599,8 @@ Item {
                 } catch (e) {
                     return;
                 }
+                if (Backend.zypper && event.event === "warning")
+                    engine.previewWarning = event.message || "";
                 if (event.event !== "plan")
                     return;
                 let extra = 0;
@@ -749,7 +774,7 @@ Item {
         // Waiting for the daemon to have state is about the machine, and a
         // replay is not about the machine. It plays what a machine did.
         const daemonHasState = Backend.replaying || SystemUpdateService.lastCheckUnix > 0 || (SystemUpdateService.availableUpdates || []).length > 0;
-        if (!daemonHasState && options.dnf !== false && (pendingUpdates || []).some(p => p.repo !== "flatpak")) {
+        if (Backend.nativeChanges && !Backend.zypper && !daemonHasState && options.dnf !== false && (pendingUpdates || []).some(p => p.repo !== "flatpak")) {
             _deferredOpts = options;
             SystemUpdateService.checkForUpdates();
             return;
@@ -757,7 +782,12 @@ Item {
         const held = new Set(heldKeys || []);
         const updates = pendingUpdates || [];
         const explicitFlatpak = (options.flatpakIds || []).length > 0;
-        const dnfAll = updates.filter(p => p.repo !== "flatpak" && !held.has("system/" + _stripArch(p.name)));
+        // Shell packages use the daemon, not helperCommand. Exclude native
+        // packages before splitting the two passes, including on IPC runs.
+        const selection = Backend.zypper && options.systemNames !== undefined ? new Set(options.systemNames) : null;
+        _nativeAction = Backend.zypper ? _zyppAction(selection !== null) : "upgrade";
+        const dnfAll = Backend.nativeChanges ? updates.filter(p => p.repo !== "flatpak" && !held.has("system/" + _stripArch(p.name))
+            && (!selection || selection.has(p.name)) && !_zyppIgnored(p.name)) : [];
         // Two privileged passes mean two authorisations: the rpm helper runs
         // under pkexec, the DMS packages go through the daemon, and those are
         // different polkit actions. For a while a run carrying both put
@@ -789,8 +819,10 @@ Item {
         // packages and before the shell's.
         const aurQuiet = Backend.aurNoTerminal && !Backend.replaying && options.dnf !== false;
         const aurPkgs = aurQuiet ? dnfAll.filter(p => p.repo === "aur") : [];
-        const shellPkgs = (options.dnf !== false && !Backend.replaying) ? dnfAll.filter(p => (p.repo === "aur" && !aurQuiet) || (p.repo !== "aur" && shellPackagePattern.test(_stripArch(p.name)))) : [];
-        const dnfPkgs = dnfAll.filter(p => p.repo !== "aur" && !shellPackagePattern.test(_stripArch(p.name)));
+        // Never send Zypper writes to the daemon: it cannot stage a snapshot
+        // or guarantee that a single-row request stays a named update.
+        const shellPkgs = (!Backend.zypper && options.dnf !== false && !Backend.replaying) ? dnfAll.filter(p => (p.repo === "aur" && !aurQuiet) || (p.repo !== "aur" && shellPackagePattern.test(_stripArch(p.name)))) : [];
+        const dnfPkgs = dnfAll.filter(p => p.repo !== "aur" && (Backend.zypper || !shellPackagePattern.test(_stripArch(p.name))));
         const flatpakPkgs = updates.filter(p => p.repo === "flatpak");
 
         // On a pacman system an AUR pass always follows the full upgrade, even
@@ -1692,6 +1724,7 @@ Item {
         _helperStderr = "";
         _helperExitNote = "";
         _helperSawPlan = false;
+        _zyppResult = null;
         // pkexec asks before the helper says anything, and its prompt cannot
         // say why; until the helper's first event, the window does. With
         // "Authorise with sudo" on, the helper says itself when it hands over
@@ -1717,7 +1750,7 @@ Item {
         // support, and it left the rest to turn up right after the run.
         helperProcess.command = Backend.instrument("system", Backend.backendId === "pacman"
             ? Backend.helperCommand("sysupgrade", _pacmanLeaveAlone())
-            : Backend.helperCommand("upgrade", Object.keys(_dnfNameToKey)));
+            : Backend.helperCommand(_nativeAction, Object.keys(_dnfNameToKey)));
         helperProcess.running = true;
     }
 
@@ -1867,7 +1900,11 @@ Item {
             // A nothing-to-do ending means the helper ran fine but resolved
             // no work — that must not read as "could not start"; the
             // per-package verification supplies the honest per-row outcome.
-            if (event.nothingToDo === true)
+            if (Backend.zypper) {
+                _zyppResult = event;
+                Backend.noteNativeResult(event);
+            }
+            if (event.nothingToDo === true || (Backend.zypper && event.ok))
                 _helperSawPlan = true;
             break;
         }
@@ -2098,6 +2135,10 @@ Item {
     property bool _verifyPending: false
 
     function _startVerification() {
+        // A pending snapshot is not in the live RPM database, even after
+        // the Flatpak and firmware passes have finished.
+        if (Backend.transactional)
+            return false;
         const states = Object.assign({}, itemStates);
         const bases = [];
         for (const item of runItems) {
@@ -2215,6 +2256,8 @@ Item {
 
     function _finish(finalPhase) {
         running = false;
+        if (Backend.zypper)
+            _schedulePreview();
         etaTimer.stop();
         cachePollProcess.running = false;
         phase = finalPhase;
@@ -2433,6 +2476,10 @@ Item {
     }
 
     function _verifyDaemonPass() {
+        if (Backend.transactional || (Backend.zypper && (!_systemPassOk || !_zyppResult || !_zyppResult.ok))) {
+            _verifyZypperResult();
+            return;
+        }
         const map = _daemonKind === "shell" ? _shellNameToKey : _dnfNameToKey;
         const names = Object.keys(map);
         if (names.length === 0) {
@@ -2445,6 +2492,27 @@ Item {
         // and failed them all
         verifyProcess.command = Backend.instrument(_daemonKind === "shell" ? "verify-shell" : "verify", Backend.installedVersionsCommand(names));
         verifyProcess.running = true;
+    }
+
+    function _verifyZypperResult() {
+        const result = _zyppResult || {};
+        const success = _systemPassOk && result.ok;
+        const changes = (result.pending || {}).changes || {};
+        let count = 0;
+        let failures = 0;
+        for (const name in _dnfNameToKey) {
+            const key = _dnfNameToKey[name];
+            const staged = success && result.staged && Backend.stagedVersion(changes[name], _daemonExpectedEvr[name]);
+            if (staged || (success && result.nothingToDo)) {
+                count++;
+                _setItem(key, {status: "done", fraction: 1, staged: !!staged, nothingToDo: !staged,
+                    detail: staged ? Tr.t("takes effect after reboot") : Tr.t("Nothing new.")});
+            } else {
+                failures++;
+                _setError(key, _helperError || Tr.t("the package was not updated — try again"), _helperStderr || _helperError);
+            }
+        }
+        _daemonPassDone(count, failures);
     }
 
     function _applyDaemonVerify(text) {

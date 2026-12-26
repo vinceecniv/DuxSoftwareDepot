@@ -184,7 +184,7 @@ def source_names(names, be=None):
     out = {}
     if not names:
         return out
-    if be == "dnf":
+    if be in ("dnf", "zypper"):
         for start in range(0, len(names), 200):
             chunk = names[start:start + 200]
             code, text = _run(["rpm", "-q", "--qf", "%{NAME}\t%{SOURCERPM}\n"] + chunk)
@@ -329,7 +329,7 @@ def package_files(names, be=None):
     out = {n: [] for n in names}
     if not names:
         return out
-    if be == "dnf":
+    if be in ("dnf", "zypper"):
         # One query for all of them. `rpm -ql` per package was six seconds
         # of process spawning on a run of two hundred; this is under half.
         # %{=NAME} repeats the scalar inside the file iterator, so each line
@@ -583,7 +583,7 @@ def prefetch_changelogs(names, be=None):
     costs a third of a second for all of them."""
     _CHANGELOGS.clear()
     be = be or backend()
-    if be != "dnf" or not names:
+    if be not in ("dnf", "zypper") or not names:
         return
     fmt = "@@@%{=NAME}\n[* %{CHANGELOGTIME:day} %{CHANGELOGNAME}\n%{CHANGELOGTEXT}\n\n]"
     _, text = _run(["rpm", "-q", "--qf", fmt] + sorted(names), timeout=120)
@@ -598,7 +598,7 @@ def changelog_lines(name, old, be=None, limit=NOTES_MAX):
     """The changelog lines of the installed package newer than `old`: the
     entries above the one for the version that was installed before."""
     be = be or backend()
-    if be != "dnf":
+    if be not in ("dnf", "zypper"):
         import pkg_backend
         text = pkg_backend.changelog(name)
     elif name in _CHANGELOGS:

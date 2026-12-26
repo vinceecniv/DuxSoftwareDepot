@@ -32,8 +32,8 @@ import xml.etree.ElementTree as ET
 import appimage_folder
 import pkg_backend
 
-# "dnf" (Fedora, the in-file code paths) or "apt" (dispatched to pkg_backend)
 BACKEND = pkg_backend.detect()
+SYSTEM_SOURCE = pkg_backend.system_source(BACKEND)
 
 CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "dankSoftwareDepot")
 CACHE_FILE = os.path.join(CACHE_DIR, "enrich-cache.json")
@@ -69,6 +69,10 @@ def distro_catalog_paths():
     paths = []
     for pattern in XML_CATALOG_GLOBS:
         paths += glob.glob(pattern)
+    if BACKEND == "zypper":
+        paths += glob.glob("/var/cache/zypp/raw/*/repodata/*appdata.xml.gz")
+        paths += glob.glob("/var/cache/swcatalog/xml/*.xml.gz")
+        paths += glob.glob("/var/lib/swcatalog/xml/*.xml.gz")
     if BACKEND == "apt":
         for pattern in YAML_CATALOG_GLOBS:
             paths += glob.glob(pattern)
@@ -114,7 +118,7 @@ def text_locale(elem, name):
 
 def fingerprint(paths):
     h = hashlib.md5()
-    h.update(("locale:" + ",".join(get_locale_langs())).encode())
+    h.update((BACKEND + ":locale:" + ",".join(get_locale_langs())).encode())
     for p in paths:
         try:
             st = os.stat(p)
@@ -548,14 +552,16 @@ def scan_catalogs(wanted_rpm, wanted_flatpak):
     return rpm_found, flatpak_found
 
 
-def dnf_fallback(names):
-    """Batch-resolve homepage/summary for rpm packages via dnf repoquery (cache only)."""
-    if not names:
+def rpm_fallback(names):
+    """Batch summaries for installed system packages absent from AppStream."""
+    if not names or BACKEND not in ("dnf", "zypper"):
         return {}
+    fmt = "%{name}\t%{url}\t%{summary}\n"
+    cmd = ["rpm", "-q", "--qf", fmt, "--"] if BACKEND == "zypper" else ["dnf", "-Cq", "repoquery", "--qf", fmt]
     out = {}
     try:
         res = subprocess.run(
-            ["dnf", "-Cq", "repoquery", "--qf", "%{name}\t%{url}\t%{summary}\n"] + sorted(names),
+            cmd + sorted(names),
             capture_output=True, text=True, timeout=60,
             env={**os.environ, "LC_ALL": "C"})
         for line in res.stdout.splitlines():
@@ -735,7 +741,7 @@ def package_url(name):
     """Upstream URL the package manager records, available build first."""
     if BACKEND != "dnf":
         return (pkg_backend.package_info(name) or {}).get("homepage", "")
-    url = dnf_fallback({name}).get(name, {}).get("homepage", "")
+    url = rpm_fallback({name}).get(name, {}).get("homepage", "")
     if url:
         return url
     # Dropped from every enabled repo but still installed
@@ -1041,10 +1047,10 @@ def catalog_source(path):
     if "/flatpak/appstream/" in path:
         parts = path.split("/flatpak/appstream/")[1].split("/")
         return parts[0] if parts else "flatpak"
-    return "fedora"
+    return SYSTEM_SOURCE
 
 
-SEARCH_INDEX_VERSION = 4
+SEARCH_INDEX_VERSION = 5
 
 
 def build_search_index(paths, fp):
@@ -1081,6 +1087,7 @@ def build_search_index(paths, fp):
                         "summary_en": text_no_lang(elem, "summary"),
                         "pkgname": text_no_lang(elem, "pkgname"),
                         "source": source,
+                        "system": "/flatpak/appstream/" not in path,
                     }
                     for child in elem:
                         tag = localname(child.tag)
@@ -1321,9 +1328,9 @@ def run_search(query):
         if not item["icon"] and entry.get("icon"):
             item["icon"] = entry["icon"]
         source = entry["source"]
-        kind = "dnf" if source == "fedora" else "flatpak"
+        kind = "dnf" if pkg_backend.system_entry(entry) else "flatpak"
         ref = entry.get("pkgname") if kind == "dnf" else entry["id"]
-        if ref and not any(s_["source"] == source for s_ in item["sources"]):
+        if ref and not any(s_["source"] == source and s_["kind"] == kind for s_ in item["sources"]):
             item["sources"].append({"source": source, "kind": kind, "ref": ref})
 
     correct_installed_refs(list(merged.values()))
@@ -1340,7 +1347,7 @@ def run_search(query):
             "icon": "",
             "updated": 0,
             "score": 0 if lower == needle else (1 if lower.startswith(needle) else 2),
-            "sources": [{"source": "fedora", "kind": "dnf", "ref": pkg["name"]}],
+            "sources": [{"source": SYSTEM_SOURCE, "kind": "dnf", "ref": pkg["name"]}],
         }
 
     ratings = load_odrs_ratings()
@@ -1526,6 +1533,11 @@ def repo_origin(repo):
     if not name:
         return {"origin": "distro"}
     lowered = name.lower()
+    if BACKEND == "zypper":
+        import zypper_backend
+        if lowered == "@system" or zypper_backend.distro_repo(name):
+            return {"origin": "distro"}
+        return {"origin": "third-party", "detail": name}
     if lowered.startswith("copr:"):
         # copr:copr.fedorainfracloud.org:owner:project
         parts = name.split(":")
@@ -1700,7 +1712,7 @@ def run_appinfo(arg):
     # id, and that can be an AppStream id too. On Arch the catalog's
     # gpu-screen-recorder is the gpu-screen-recorder-ui package, and the plain
     # gpu-screen-recorder package showed whichever was opened first (#62).
-    key = app_id.lower() + ("|" + rpm_ref if rpm_ref else "")
+    key = BACKEND + "|" + app_id.lower() + ("|" + rpm_ref if rpm_ref else "")
 
     try:
         with open(APPINFO_CACHE_FILE) as f:
@@ -1737,7 +1749,7 @@ def run_appinfo(arg):
         # app of that id when the catalog puts that app in another package
         by_name = rpm_ref != "" and app_id.lower() == rpm_ref.lower()
         in_catalogs = any(re.sub(r"\.desktop$", "", e["id"]).lower() == target
-                          and not (by_name and e.get("source") == "fedora"
+                          and not (by_name and pkg_backend.system_entry(e)
                                    and e.get("pkgname") and e["pkgname"] != rpm_ref)
                           for e in known)
     except Exception:
@@ -1868,9 +1880,9 @@ def run_qml_index():
             item["icon"] = entry["icon"]
         item["_cats"].update(entry.get("categories", []))
         source = entry["source"]
-        kind = "dnf" if source == "fedora" else "flatpak"
+        kind = "dnf" if pkg_backend.system_entry(entry) else "flatpak"
         ref = entry.get("pkgname") if kind == "dnf" else entry["id"]
-        if ref and not any(s_["source"] == source for s_ in item["sources"]):
+        if ref and not any(s_["source"] == source and s_["kind"] == kind for s_ in item["sources"]):
             item["sources"].append({"source": source, "kind": kind, "ref": ref})
 
     correct_installed_refs(list(merged.values()))
@@ -1916,7 +1928,7 @@ def run_search_dnf(query):
             "updated": 0,
             "rating": None,
             "score": 0 if lower == needle else (1 if lower.startswith(needle) else 2),
-            "sources": [{"source": "fedora", "kind": "dnf", "ref": pkg["name"]}],
+            "sources": [{"source": SYSTEM_SOURCE, "kind": "dnf", "ref": pkg["name"]}],
         })
     json.dump(out, sys.stdout)
 
@@ -2464,12 +2476,12 @@ def main():
     if need_rpm or need_flat:
         rpm_found, flatpak_found = scan_catalogs(need_rpm, need_flat)
         missing_rpm = need_rpm - set(rpm_found)
-        dnf_info = dnf_fallback(missing_rpm)
+        fallback = rpm_fallback(missing_rpm)
         for name in need_rpm:
             if name in rpm_found:
                 comp = rpm_found[name]
             else:
-                extra = dnf_info.get(name, {})
+                extra = fallback.get(name, {})
                 comp = {"name": "", "summary": extra.get("summary", ""),
                         "homepage": extra.get("homepage", ""),
                         "icon": icon_for_installed_pkg(name), "releases": []}
@@ -2478,7 +2490,7 @@ def main():
             cache["flatpak"][name] = flatpak_found.get(name, {"name": "", "summary": "", "homepage": "", "icon": "", "releases": []})
         save_cache(cache)
 
-    held = compute_holds(set(rpm_from))
+    held = compute_holds(set(rpm_from)) if rpm_from else {}
     result = {
         "rpm": {n: comp_to_info(cache["rpm"].get(n, {}), rpm_from[n]) for n in rpm_from},
         "flatpak": {n: comp_to_info(cache["flatpak"].get(n, {}), flatpak_from[n]) for n in flatpak_from},

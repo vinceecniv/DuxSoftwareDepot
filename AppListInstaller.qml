@@ -111,6 +111,10 @@ Item {
         let apps = _step.apps;
         if (_step.kind === "system") {
             apps = _good.concat(_newCopr);
+            if (Backend.zypper) {
+                _mark(apps.filter(app => !Backend.canInstallSource(app.source)), "error", Backend.systemRepoLabel);
+                apps = apps.filter(app => Backend.canInstallSource(app.source));
+            }
             if (apps.length === 0) {
                 _next();
                 return;
@@ -203,7 +207,12 @@ Item {
                 fraction = Math.max(fraction, Math.min(1, (event.percent || 0) / 100));
             }
             break;
+        case "transaction":
+            fraction = Math.max(fraction, (event.percent || 0) / 100);
+            break;
         case "done":
+            if (_step.kind === "system")
+                Backend.noteNativeResult(event);
             if (event.staged === true)
                 staged = true;
             break;

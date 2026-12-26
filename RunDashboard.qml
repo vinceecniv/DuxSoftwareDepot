@@ -700,7 +700,7 @@ Item {
             out.push(n === 1 ? Tr.t("It fixes a known vulnerability, rated %1.").arg(severityLabel(f.advisory.severity || "")) : Tr.t("It fixes %1 known vulnerabilities, rated %2.").arg(n).arg(severityLabel(f.advisory.severity || "")));
         else if (n === 0)
             out.push(Tr.t("The distribution marks it as a security update, rated %1.").arg(severityLabel(f.advisory.severity || "")));
-        if (f.role === "kernel")
+        if (f.role === "kernel" && (!Backend.transactional || facts.willStage(st) || facts.awaitingBoot(st)))
             out.push(Tr.t("The new kernel is used after a restart."));
         else if (f.role === "desktop")
             out.push(Tr.t("It is part of your desktop."));
@@ -767,6 +767,8 @@ Item {
         const f = st.facts || ({});
         if (f.failed > 0 && !pending && !live)
             return f.failedAll ? Tr.t("It was not installed.") : Tr.t("Part of it was not installed.");
+        if (facts.awaitingBoot(st))
+            return Tr.t("Restart to start using it.");
         const n = cvesOf(st);
         if (n > 0)
             return n === 1 ? Tr.t("It fixes a known vulnerability.") : Tr.t("It fixes %1 known vulnerabilities.").arg(n);
@@ -1057,6 +1059,8 @@ Item {
         const names = sec.map(st => st.name + (cvesOf(st) > 0 ? " (" + cvesOf(st) + ")" : "")).join(", ");
         if (sec.length === 0)
             return { value: Tr.t("none"), label: Tr.t("security"), hint: Tr.t("No security fixes in these updates.") };
+        if (sec.some(st => facts.awaitingBoot(st)))
+            return { value: String(sec.length), label: Tr.t("security updates"), hint: names };
         if (live)
             return { value: n > 0 ? closedCves + " / " + n : String(sec.length), label: n > 0 ? Tr.t("vulnerabilities closed") : Tr.t("security updates"), hint: names };
         if (pending)
@@ -1988,7 +1992,10 @@ Item {
                         out.push(kernelPanel.newSeries ? Tr.t("A new kernel series, %1: new drivers and features, besides the fixes.").arg(kernelPanel.series) : Tr.t("A maintenance release in the %1 series: fixes, no new features.").arg(kernelPanel.series));
                         if (kernelPanel.st && kernelPanel.st.facts.advisory && dash.cvesOf(kernelPanel.st) > 0)
                             out.push(Tr.t("It fixes %1 known vulnerabilities, rated %2.").arg(dash.cvesOf(kernelPanel.st)).arg(dash.severityLabel(kernelPanel.st.facts.advisory.severity || "")));
-                        if (kernelPanel.reboot)
+                        if (Backend.transactional && kernelPanel.st) {
+                            if (facts.willStage(kernelPanel.st) || facts.awaitingBoot(kernelPanel.st))
+                                out.push(Tr.t("The new kernel is used after a restart."));
+                        } else if (kernelPanel.reboot)
                             out.push(kernelPanel.reboot.needed ? Tr.t("Restart to start using it.") : Tr.t("It is in use."));
                         else if (kernelPanel.running)
                             out.push(Tr.t("This system runs %1 now; the new kernel is used after a restart.").arg(kernelPanel.running));
@@ -2265,7 +2272,8 @@ Item {
                                     readonly property var adv: modelData.facts.advisory || ({})
                                     // CVEs the notes name, for a story without an advisory
                                     readonly property int cves: dash.cvesOf(modelData)
-                                    readonly property bool fixed: dash.storyState(modelData) === "done"
+                                    readonly property bool staged: facts.awaitingBoot(modelData)
+                                    readonly property bool fixed: !staged && dash.storyState(modelData) === "done"
                                     width: secList.width
                                     implicitHeight: advCol.implicitHeight + Theme.spacingS * 2
                                     radius: Theme.cornerRadius / 2
@@ -2282,10 +2290,10 @@ Item {
                                             Layout.preferredWidth: 24
                                             Layout.preferredHeight: 24
                                             radius: 7
-                                            color: advRow.fixed ? Theme.success : dash.severityColor(advRow.adv.severity)
+                                            color: advRow.staged ? Theme.warning : (advRow.fixed ? Theme.success : dash.severityColor(advRow.adv.severity))
                                             DIcon {
                                                 anchors.centerIn: parent
-                                                name: advRow.fixed ? "check" : dash.severityIcon(advRow.adv.severity)
+                                                name: advRow.staged ? "restart_alt" : (advRow.fixed ? "check" : dash.severityIcon(advRow.adv.severity))
                                                 size: 16
                                                 color: Ui.onColor(parent.color)
                                             }
@@ -2310,10 +2318,10 @@ Item {
                                             }
                                         }
                                         StyledText {
-                                            text: advRow.fixed ? Tr.t("fixed") : (dash.live || dash.pending ? Tr.t("open") : Tr.t("not installed"))
+                                            text: advRow.staged ? Tr.t("takes effect after reboot") : (advRow.fixed ? Tr.t("fixed") : (dash.live || dash.pending ? Tr.t("open") : Tr.t("not installed")))
                                             font.pixelSize: Theme.fontSizeSmall - 1
                                             font.weight: Font.Medium
-                                            color: advRow.fixed ? Theme.success : dash.severityInk(advRow.adv.severity)
+                                            color: advRow.staged ? Theme.warning : (advRow.fixed ? Theme.success : dash.severityInk(advRow.adv.severity))
                                         }
                                     }
 

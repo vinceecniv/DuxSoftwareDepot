@@ -99,6 +99,21 @@ class Activation(unittest.TestCase):
         self.backend()  # reboot or rollback
         self.assertEqual(self.checks(), [other])
 
+    def test_only_the_version_in_the_next_boot_is_staged(self):
+        self.context.setContextProperty("Backend", {
+            "hasPendingSnapshot": True, "pendingSnapshot": {"default": "206"},
+            "pendingChange": self.engine.evaluate("(name => name === 'dms-git' ? '2' : null)"),
+            "stagedVersion": self.engine.evaluate("((change, version) => change === version)")})
+        self.facts.setProperty("edition", {"snapshot": "205"})
+        self.facts.setProperty("pending", False)
+        story = dict(DESKTOP[0], to="2", status="done")
+        self.assertTrue(self.facts.awaitingBoot(story))
+        self.assertFalse(self.facts.awaitingBoot(dict(story, to="3")))
+        self.assertFalse(self.facts.awaitingBoot(dict(story, status="error")))
+        self.assertFalse(self.facts.awaitingBoot(FLATPAK))
+        self.backend()  # reboot or rollback
+        self.assertFalse(self.facts.awaitingBoot(story))
+
     def test_replay_does_not_inherit_the_host_snapshot(self):
         self.backend("205")
         self.facts.setProperty("edition", {"replay": True, "after": {"checks": []}})

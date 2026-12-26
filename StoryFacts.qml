@@ -36,6 +36,13 @@ QtObject {
     readonly property string systemLabel: Tr.t("System packages") + (snapshot ? " (#" + snapshot + ")" : "")
     readonly property string restartAdvice: systemLabel + " · " + Tr.t("A restart is needed")
 
+    // A later snapshot can carry an earlier update, and need not carry
+    // every package in the story. Look for the version due at boot.
+    function awaitingBoot(st) {
+        return !!snapshot && !pending && st.id.startsWith("system/") && storyState(st) === "done"
+            && (st.packages || []).some(name => Backend.stagedVersion(Backend.pendingChange(name), st.to));
+    }
+
     // Old editions can contain process and service checks against the
     // running root. Restarting those processes cannot switch the root.
     function applicableChecks(ed) {
@@ -247,6 +254,8 @@ QtObject {
     }
 
     function _kicker(st) {
+        if (awaitingBoot(st))
+            return cap(Tr.t("takes effect after reboot"));
         const f = st.facts || ({});
         const adv = f.advisory;
         if (adv && adv.type === "security")

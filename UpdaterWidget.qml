@@ -1900,6 +1900,8 @@ PluginComponent {
         }
 
         function _evaluateReboot() {
+            // On rpm-ostree the pattern matches every name. An AppImage or
+            // a plugin has a name too, but neither changes the deployment.
             let needed = false;
             for (const item of engine.runItems || []) {
                 const state = engine.itemStates[item.key];
@@ -1907,7 +1909,7 @@ PluginComponent {
                     continue;
                 if (item.pkg.repo === "firmware") {
                     needed = true;
-                } else if (item.pkg.repo !== "flatpak" && _rebootPackagePattern.test(store.stripArch(item.pkg.name))) {
+                } else if (item.key.startsWith("system/") && !state.nothingToDo && _rebootPackagePattern.test(store.stripArch(item.pkg.name))) {
                     needed = true;
                 }
             }

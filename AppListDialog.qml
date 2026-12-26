@@ -984,7 +984,7 @@ Item {
                         }
 
                         StyledText {
-                            readonly property string remark: dialog.remark(row.app)
+                            readonly property string remark: row.state_ && row.state_.staged ? Tr.t("takes effect after reboot") : dialog.remark(row.app)
                             readonly property bool failed: row.state_ !== null && row.state_.status === "error"
 
                             Layout.fillWidth: true
@@ -1018,9 +1018,9 @@ Item {
 
                     DIcon {
                         visible: row.state_ !== null && (row.state_.status === "done" || row.state_.status === "error")
-                        name: row.state_ && row.state_.status === "done" ? "check_circle" : "error"
+                        name: row.state_ && row.state_.staged ? "restart_alt" : (row.state_ && row.state_.status === "done" ? "check_circle" : "error")
                         size: 18
-                        color: row.state_ && row.state_.status === "done" ? Theme.success : Theme.error
+                        color: row.state_ && row.state_.staged ? Theme.warning : (row.state_ && row.state_.status === "done" ? Theme.success : Theme.error)
                     }
 
                     DActionButton {

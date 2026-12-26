@@ -457,15 +457,18 @@ Item {
             view.basket = view.basket.filter(app => !gone.has(listDialog.keyOf(app.source)));
             view._logList(done, true);
             view._logList(failed, false);
+            const active = done.filter(app => !listInstaller.outcomes[app.key].staged);
+            const hasStaged = active.length < done.length;
             view.lastInstallResult = [
-                done.length > 0 ? (done.length === 1 ? Tr.t("%1 installed ✓").arg(done[0].name) : Tr.t("%1 apps installed").arg(done.length)) + (staged ? " · " + Tr.t("takes effect after reboot") : "") : "",
+                active.length > 0 ? (active.length === 1 ? Tr.t("%1 installed ✓").arg(active[0].name) : Tr.t("%1 apps installed").arg(active.length)) : "",
+                hasStaged ? Tr.t("System packages") + " · " + Tr.t("A restart is needed") : "",
                 failed.length > 0 ? Tr.t("%1 failed").arg(failed.length) : ""
             ].filter(part => part !== "").join(" · ");
             installedProcess.running = true;
             appimageListProcess.running = true;
             if (done.length > 0) {
                 view.softwareMutated();
-                if (staged)
+                if (hasStaged)
                     view.stagedChange();
             }
             resultClearTimer.restart();

@@ -12,12 +12,14 @@ Item {
 
     property bool running: false
     property bool stopping: false      // no further app is started
-    // key → {status: "waiting"|"active"|"done"|"error", reason}
+    // key → {status: "waiting"|"active"|"done"|"error", reason, staged}
     property var outcomes: ({})
     property string currentName: ""
     property real fraction: 0          // of what is being installed now
     property int total: 0
-    property bool staged: false        // takes effect at the next boot (atomic)
+    // The system pass goes first. Its result has to survive a later
+    // Flatpak's "done", but the Flatpak itself is ready to use.
+    property bool staged: false
     readonly property int finishedCount: Object.values(outcomes).filter(s => s.status === "done" || s.status === "error").length
 
     signal finished(var done, var failed)
@@ -81,7 +83,7 @@ Item {
     function _mark(apps, status, reason) {
         const next = Object.assign({}, outcomes);
         for (const app of apps)
-            next[app.key] = { status: status, reason: reason || "" };
+            next[app.key] = { status: status, reason: reason || "", staged: staged && status === "done" && isSystem(app) };
         outcomes = next;
     }
 

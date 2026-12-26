@@ -14,7 +14,8 @@ Rectangle {
 
     required property var pkg          // daemon package: {name, repo, fromVersion, toVersion}
     property var info: null            // enrichment: {name, summary, homepage, icon, releases}
-    property var itemState: null       // engine: {status, fraction, detail}
+    property var itemState: null       // engine: {status, fraction, detail, staged, nothingToDo}
+    readonly property bool staged: !!(itemState && itemState.staged)
     property var store: null
     property bool showUpdateButton: false
     property bool engineBusy: false
@@ -288,7 +289,7 @@ Rectangle {
                             case "pending":
                                 return "· " + Tr.t("queued");
                             case "done":
-                                return "· " + Tr.t("completed");
+                                return "· " + (card.staged || card.itemState.nothingToDo ? card.itemState.detail : Tr.t("completed"));
                             case "error":
                                 return "· " + Tr.t("failed");
                             default:
@@ -296,7 +297,7 @@ Rectangle {
                             }
                         }
                         font.pixelSize: Theme.fontSizeSmall
-                        color: card.status === "error" ? Ui.failColor : (card.status === "done" ? Theme.success : Theme.surfaceVariantText)
+                        color: card.staged ? Theme.warning : (card.status === "error" ? Ui.failColor : (card.status === "done" ? Theme.success : Theme.surfaceVariantText))
                     }
 
                     // Hold reason, e.g. "versionlock (via freerdp)"
@@ -417,9 +418,9 @@ Rectangle {
                     DIcon {
                         anchors.centerIn: parent
                         visible: card.status === "done"
-                        name: "check_circle"
+                        name: card.staged ? "restart_alt" : "check_circle"
                         size: 20
-                        color: Theme.success
+                        color: card.staged ? Theme.warning : Theme.success
                     }
 
                     DIcon {

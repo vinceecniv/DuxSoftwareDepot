@@ -4604,7 +4604,7 @@ FloatingWindow {
                             else if (SystemUpdateService.isChecking)
                                 countText = Tr.t("checking…");
                             else if (win.effectiveCount === 0)
-                                countText = Tr.t("up to date");
+                                countText = Backend.hasPendingSnapshot ? Tr.t("A restart is needed") : Tr.t("up to date");
                             else
                                 countText = (win.effectiveCount === 1 ? Tr.t("%1 update available") : Tr.t("%1 updates available")).arg(win.effectiveCount);
                             const checked = win.lastCheckedText();
@@ -5448,13 +5448,12 @@ FloatingWindow {
                 StyledText {
                     Layout.fillWidth: true
                     text: {
-                        const title = Tr.t("A computer restart is recommended to finish applying updates.");
                         if (!Backend.hasPendingSnapshot)
-                            return title;
+                            return Tr.t("A computer restart is recommended to finish applying updates.");
                         const changes = Backend.pendingSnapshot.changes || {};
                         const names = Object.keys(changes);
                         const rows = names.slice(0, 4).map(n => Backend.pendingLabel(n));
-                        return title + " (#" + Backend.pendingSnapshot.default + ")" + (rows.length ? "\n" + rows.join(" · ") + (names.length > rows.length ? " …" : "") : "");
+                        return Backend.snapshotNotice + (rows.length ? "\n" + rows.join(" · ") + (names.length > rows.length ? " …" : "") : "");
                     }
                     font.pixelSize: Theme.fontSizeMedium
                     color: Theme.surfaceText
@@ -6855,7 +6854,7 @@ FloatingWindow {
                                             return Tr.t("Check for updates");
                                         if (SystemUpdateService.hasError)
                                             return Tr.t("Check failed");
-                                        return Tr.t("Your system is up to date!");
+                                        return Backend.hasPendingSnapshot ? Tr.t("A restart is needed") : Tr.t("Your system is up to date!");
                                     }
                                     pixelSize: Theme.fontSizeLarge
                                     color: Theme.surfaceText

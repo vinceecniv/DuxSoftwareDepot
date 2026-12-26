@@ -350,7 +350,9 @@ Item {
         case "verifying":
             return Tr.t("Confirming what took effect…");
         case "done":
-            return failedCount > 0 ? Tr.t("Finished with issues") : Tr.t("Everything up to date");
+            if (failedCount > 0)
+                return Tr.t("Finished with issues");
+            return Backend.hasPendingSnapshot ? Tr.t("Finished without errors.") : Tr.t("Everything up to date");
         case "failed":
             return Tr.t("Update failed");
         case "cancelled":

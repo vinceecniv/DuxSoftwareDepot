@@ -1569,7 +1569,7 @@ PluginComponent {
             let subtitle = engine.failedCount > 0 ? Tr.t("%1 updated · %2 failed").arg(engine.completedCount).arg(engine.failedCount) : Tr.t("%1 updated").arg(engine.completedCount);
             const actions = [];
             if (rebootRecommended && !rebootBlocked && engine.completedCount > 0) {
-                subtitle += " · " + Tr.t("Restart the computer to finish.");
+                subtitle += " · " + (Backend.snapshotNotice || Tr.t("Restart the computer to finish."));
                 actions.push({
                     id: "restart",
                     label: confirmReboot ? Tr.t("Confirm restart?") : Tr.t("Restart now"),
@@ -3927,7 +3927,7 @@ PluginComponent {
         // Whether the bar pill should be on screen at all. "Hide when up to date"
         // means exactly this and nothing else: a pill that has nothing to report
         // stays out of the bar until it has.
-        readonly property bool pillWanted: !hideWhenUpToDate || root.effectiveCount > 0 || engine.running || SystemUpdateService.isChecking
+        readonly property bool pillWanted: !hideWhenUpToDate || root.rebootRecommended || root.effectiveCount > 0 || engine.running || SystemUpdateService.isChecking
 
         // Popout list: run snapshot while running, otherwise pending minus held
         readonly property var popoutModel: {
@@ -4148,6 +4148,8 @@ PluginComponent {
                                         if (SystemUpdateService.hasError)
                                             return Tr.t("Check failed");
                                         const count = core.effectiveCount;
+                                        if (count === 0 && Backend.hasPendingSnapshot)
+                                            return Tr.t("A restart is needed");
                                         return count === 0 ? Tr.t("Up to date") : (count === 1 ? Tr.t("%1 update ready") : Tr.t("%1 updates ready")).arg(count);
                                     }
 
@@ -4327,7 +4329,7 @@ PluginComponent {
                         spacing: Theme.spacingS
 
                         DIcon { name: "restart_alt"; size: 17; color: Theme.warning }
-                        StyledText { Layout.fillWidth: true; text: Tr.t("Computer restart recommended"); font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText; elide: Text.ElideRight }
+                        StyledText { Layout.fillWidth: true; text: Backend.snapshotNotice || Tr.t("Computer restart recommended"); font.pixelSize: Theme.fontSizeSmall; color: Theme.surfaceText; elide: Text.ElideRight }
                         DButton {
                             buttonHeight: 26
                             horizontalPadding: Theme.spacingM
@@ -4610,9 +4612,9 @@ PluginComponent {
                                             anchors.right: parent.right
                                             anchors.verticalCenter: parent.verticalCenter
                                             visible: compactRow.itemState && compactRow.itemState.status === "done"
-                                            name: "check_circle"
+                                            name: compactRow.itemState && compactRow.itemState.staged ? "restart_alt" : "check_circle"
                                             size: 16
-                                            color: Theme.success
+                                            color: compactRow.itemState && compactRow.itemState.staged ? Theme.warning : Theme.success
                                         }
 
                                         DIcon {
@@ -4718,7 +4720,7 @@ PluginComponent {
                                     return Tr.t("Checking for updates…");
                                 if (emptyStateArea.containsMouse)
                                     return Tr.t("Check for updates");
-                                return Tr.t("Your system is up to date!");
+                                return Backend.hasPendingSnapshot ? Tr.t("A restart is needed") : Tr.t("Your system is up to date!");
                             }
                             font.pixelSize: Theme.fontSizeMedium
                             color: Theme.surfaceText

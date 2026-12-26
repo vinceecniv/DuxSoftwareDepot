@@ -40,6 +40,7 @@ Item {
     // This describes a verified next boot, not the current RPM inventory.
     property var pendingSnapshot: ({})
     readonly property bool hasPendingSnapshot: transactional && !replaying && !!pendingSnapshot.default
+    readonly property string snapshotNotice: hasPendingSnapshot ? Tr.t("A restart is needed") + " (#" + pendingSnapshot.default + ")" : ""
     property bool liveRebootNeeded: false
 
     function pendingChange(name) {

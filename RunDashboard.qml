@@ -2409,6 +2409,7 @@ Item {
                                             visible: carry.modelData.kind === "reboot"
                                             buttonHeight: 26
                                             horizontalPadding: Theme.spacingM
+                                            enabled: dash.widgetRoot !== null && !dash.widgetRoot.rebootBlocked
                                             text: dash.widgetRoot && dash.widgetRoot.confirmReboot ? Tr.t("Press again to restart") : Tr.t("Restart")
                                             backgroundColor: Ui.buttonFill("filled", false)
                                             textColor: Ui.buttonInk("filled")
@@ -2617,6 +2618,7 @@ Item {
                                             visible: act.modelData.kind === "reboot" && act.modelData.needed && dash.widgetRoot !== null
                                             buttonHeight: 26
                                             horizontalPadding: Theme.spacingM
+                                            enabled: dash.widgetRoot !== null && !dash.widgetRoot.rebootBlocked
                                             text: dash.widgetRoot && dash.widgetRoot.confirmReboot ? Tr.t("Press again to restart") : Tr.t("Restart")
                                             backgroundColor: Ui.buttonFill("filled", false)
                                             textColor: Ui.buttonInk("filled")

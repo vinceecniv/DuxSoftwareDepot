@@ -1568,7 +1568,7 @@ PluginComponent {
             const issues = failed || engine.failedCount > 0;
             let subtitle = engine.failedCount > 0 ? Tr.t("%1 updated · %2 failed").arg(engine.completedCount).arg(engine.failedCount) : Tr.t("%1 updated").arg(engine.completedCount);
             const actions = [];
-            if (rebootRecommended && engine.completedCount > 0) {
+            if (rebootRecommended && !rebootBlocked && engine.completedCount > 0) {
                 subtitle += " · " + Tr.t("Restart the computer to finish.");
                 actions.push({
                     id: "restart",
@@ -1885,7 +1885,17 @@ PluginComponent {
             const flag = pluginData.rebootFlag;
             return !!(flag && flag.recommended && _bootId !== "" && flag.bootId === _bootId);
         }
+        // A snapshot can be ready before the Flatpak or firmware pass ends.
+        // Guard the action itself as well as the buttons: the island can
+        // still deliver an action from a previous run.
+        readonly property bool rebootBlocked: _runActive || engine.deferred || updaterWindow.packageMutationBusy
+            || cleanupBusy !== "" || Backend.installingRequirement !== "" || Backend.replaying || staged
         property bool confirmReboot: false
+        onRebootBlockedChanged: {
+            if (rebootBlocked)
+                confirmReboot = false;
+            _islandSoon();
+        }
 
         readonly property var _rebootPackagePattern: Backend.rebootPackagePattern
 
@@ -1945,6 +1955,8 @@ PluginComponent {
         }
 
         function requestReboot() {
+            if (rebootBlocked)
+                return;
             if (!confirmReboot) {
                 confirmReboot = true;
                 rebootConfirmTimer.restart();
@@ -4317,6 +4329,7 @@ PluginComponent {
                         DButton {
                             buttonHeight: 26
                             horizontalPadding: Theme.spacingM
+                            enabled: !core.rebootBlocked
                             text: core.confirmReboot ? Tr.t("Confirm?") : Tr.t("Restart")
                             backgroundColor: core.confirmReboot ? Theme.error : Theme.buttonBg
                             textColor: core.confirmReboot ? Ui.onColor(Theme.error) : Theme.buttonText

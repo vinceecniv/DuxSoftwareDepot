@@ -4131,6 +4131,9 @@ FloatingWindow {
     // its trailing check the stale list would re-offer Update All for a few
     // seconds — that window is suppressed.
     readonly property bool updateAllBusy: engine.running || engine.deferred
+    readonly property bool packageMutationBusy: singleBusyKey !== ""
+        || (installedLoader.item !== null && installedLoader.item.busyAction !== "")
+        || (installLoader.item !== null && (installLoader.item.busyAction !== "" || installLoader.item.appimageBusy !== ""))
     readonly property bool showUpdateAll: {
         if (updateAllBusy)
             return true;
@@ -5464,6 +5467,7 @@ FloatingWindow {
 
                     DButton {
                         id: windowRebootButton
+                        enabled: win.widgetRoot !== null && !win.widgetRoot.rebootBlocked
                         buttonHeight: 32
                         iconName: "restart_alt"
                         iconSize: 15

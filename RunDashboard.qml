@@ -691,8 +691,10 @@ Item {
             out.push(Tr.t("A new major version: from %1 to %2.").arg(from).arg(to));
         else if (from && to)
             out.push(Tr.t("From %1 to %2.").arg(from).arg(to));
+        // The release notes can name CVEs without a distribution advisory
+        // to give their severity.
         const n = cvesOf(st);
-        if (n > 0)
+        if (n > 0 && f.advisory)
             out.push(n === 1 ? Tr.t("It fixes a known vulnerability, rated %1.").arg(severityLabel(f.advisory.severity || "")) : Tr.t("It fixes %1 known vulnerabilities, rated %2.").arg(n).arg(severityLabel(f.advisory.severity || "")));
         else if (n === 0)
             out.push(Tr.t("The distribution marks it as a security update, rated %1.").arg(severityLabel(f.advisory.severity || "")));
@@ -1978,7 +1980,7 @@ Item {
                     text: {
                         const out = [];
                         out.push(kernelPanel.newSeries ? Tr.t("A new kernel series, %1: new drivers and features, besides the fixes.").arg(kernelPanel.series) : Tr.t("A maintenance release in the %1 series: fixes, no new features.").arg(kernelPanel.series));
-                        if (kernelPanel.st && dash.cvesOf(kernelPanel.st) > 0)
+                        if (kernelPanel.st && kernelPanel.st.facts.advisory && dash.cvesOf(kernelPanel.st) > 0)
                             out.push(Tr.t("It fixes %1 known vulnerabilities, rated %2.").arg(dash.cvesOf(kernelPanel.st)).arg(dash.severityLabel(kernelPanel.st.facts.advisory.severity || "")));
                         if (kernelPanel.reboot)
                             out.push(kernelPanel.reboot.needed ? Tr.t("Restart to start using it.") : Tr.t("It is in use."));

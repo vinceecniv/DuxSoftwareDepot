@@ -94,9 +94,14 @@ def appusage_path():
 
 
 def _run(cmd, timeout=30):
+    # With LC_ALL=C, rpm emitted invalid UTF-8 in changelogs for 444 of 1,922
+    # installed RPMs (over 20%) on one Leap 16.1 system. Request UTF-8 and
+    # replace any remaining bad bytes so one entry cannot hide all updates.
+    locale = "C.UTF-8" if cmd[0] == "rpm" else "C"
     try:
-        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                             timeout=timeout, env={**os.environ, "LC_ALL": "C"})
+        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True,
+                             encoding="utf-8", errors="replace", timeout=timeout,
+                             env={**os.environ, "LC_ALL": locale})
         return res.returncode, res.stdout
     except (OSError, subprocess.SubprocessError):
         return -1, ""

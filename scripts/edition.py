@@ -730,6 +730,9 @@ def build(run, be=None, usage=None, now=None, history=None, files=None, sources=
     if sources is None:
         sources = source_names(sys_names, be)
     stories = group_items(items, sources)
+    # Only the native pass can stage a snapshot. Later passes can fail or
+    # be cancelled without undoing that pass.
+    snapshot = next((it["snapshot"] for it in items if it.get("snapshot")), None)
     if files is None:
         files = package_files(sys_names, be)
         prefetch_changelogs(sys_names, be)
@@ -832,6 +835,8 @@ def build(run, be=None, usage=None, now=None, history=None, files=None, sources=
         "stories": out_stories,
         "after": None,
     }
+    if snapshot:
+        ed["snapshot"] = snapshot
     return recount(ed)
 
 
@@ -922,7 +927,11 @@ def after(ed, be=None, files=None, reboot=None, stale=None, started=None, usage=
     """The checks after a run: each a fact, the window decides the words."""
     be = be or ed.get("backend") or backend()
     now = now or time.time()
-    done = [s for s in ed["stories"] if s["status"] != "error"]
+    # The running system cannot tell us whether a service picked up an
+    # RPM in another root. The dashboard checks the current snapshot
+    # receipt instead: a saved reboot verdict would survive a rollback.
+    done = [s for s in ed["stories"] if s["status"] != "error"
+            and not (ed.get("snapshot") and s["id"].startswith("system/"))]
     names = [n for s in done if s["facts"]["kind"] in ("system", "") for n in s["packages"]]
     files = package_files(names, be) if files is None else files
     by_story = {s["id"]: [f for n in s["packages"] for f in files.get(n, [])] for s in done}
@@ -1340,7 +1349,7 @@ def log_run(entry):
         items.append({"key": repo + "/" + (it.get("id") or base or it.get("name") or ""),
                       "name": base if sys_row and base else (it.get("id") or it.get("name") or ""),
                       "base": base if sys_row else "", "label": it.get("name") or "",
-                      "repo": "system" if sys_row else repo,
+                      "repo": "system" if sys_row else repo, "snapshot": it.get("snapshot"),
                       "from": it.get("from") or "", "to": it.get("to") or "",
                       "status": it.get("status") or "", "error": it.get("reason") or "",
                       "bytes": 0, "t": {}})

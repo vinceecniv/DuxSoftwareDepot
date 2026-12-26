@@ -2700,6 +2700,7 @@ PluginComponent {
                     repo: sys ? "system" : repo,
                     from: ri.pkg.fromVersion || "",
                     to: st.landed || ri.pkg.toVersion || "",
+                    snapshot: st.snapshot,
                     status: st.status || "",
                     error: st.status === "error" ? (st.detail || "") : "",
                     bytes: (engine.packageSizes || {})[store.stripArch(ri.pkg.name || "")] || 0,
@@ -3322,6 +3323,7 @@ PluginComponent {
                     repo: ri.pkg.repo || "",
                     from: ri.pkg.fromVersion || "",
                     to: landedAt,
+                    snapshot: st.snapshot,
                     source: Ui.sourceName(ri.pkg.repo),
                     status: st.status || "",
                     // Short reason for reading, tool output for reporting

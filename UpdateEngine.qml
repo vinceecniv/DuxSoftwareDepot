@@ -2505,7 +2505,10 @@ Item {
             const staged = success && result.staged && Backend.stagedVersion(changes[name], _daemonExpectedEvr[name]);
             if (staged || (success && result.nothingToDo)) {
                 count++;
+                // By the time the run is logged, a scheduled update may
+                // have made a different snapshot the default.
                 _setItem(key, {status: "done", fraction: 1, staged: !!staged, nothingToDo: !staged,
+                    snapshot: staged ? result.pending.default : undefined,
                     detail: staged ? Tr.t("takes effect after reboot") : Tr.t("Nothing new.")});
             } else {
                 failures++;

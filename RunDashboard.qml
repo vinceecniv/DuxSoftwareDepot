@@ -31,6 +31,8 @@ Item {
         preparing: dash.preparing
         live: dash.live
         settling: dash.settling
+        edition: dash.edition
+        reviewing: dash.reviewing
     }
 
     property var engine: null
@@ -546,7 +548,7 @@ Item {
     // Seconds between two of those samples
     readonly property real rateStep: live || settling ? (engine.runRateStep || 0.5) : (edition ? (edition.rateStep || 0.5) : 0.5)
     readonly property var phaseLog: live || settling ? (engine.runPhaseLog || []) : (edition ? (edition.phases || []) : [])
-    readonly property var afterChecks: (!live && edition && edition.after) ? (edition.after.checks || []) : []
+    readonly property var afterChecks: facts.afterChecks
     // The kernel's story, which has its own card holding its notes: at
     // rest too, where it says what the last run did to the kernel
     readonly property var kernelStory: {
@@ -931,6 +933,8 @@ Item {
             return Tr.t("Checking for updates…");
         if (SystemUpdateService.hasError)
             return Tr.t("Check failed");
+        if (facts.snapshot)
+            return facts.restartAdvice;
         const parts = [];
         if (host && host.lastUpdateUnix > 0)
             parts.push(Tr.t("updated %1").arg(when(host.lastUpdateUnix)));
@@ -1000,7 +1004,7 @@ Item {
     // (looked up again: a restart or a reboot since settles them)
     readonly property var lastStale: {
         const ed = pending && widgetRoot ? widgetRoot.latestEdition : null;
-        return ed && ed.after ? (ed.after.checks || []).filter(c => c.kind === "stale" && c.role !== "desktop" && (c.pids || []).length > 0).map(c => {
+        return ed && ed.after ? facts.applicableChecks(ed).filter(c => c.kind === "stale" && c.role !== "desktop" && (c.pids || []).length > 0).map(c => {
             const st = (ed.stories || []).find(x => x.id === c.story) || {};
             return {
                 id: c.story,
@@ -1015,7 +1019,7 @@ Item {
     // shown apart from what these updates will ask
     readonly property var carried: {
         const out = [];
-        if (pending && widgetRoot && widgetRoot.rebootRecommended === true)
+        if (pending && !facts.systemRestartPending && !facts.simulated && widgetRoot && widgetRoot.rebootRecommended === true)
             out.push({ kind: "reboot", text: Tr.t("Restart the computer to finish the last run") });
         for (const c of aliveStale)
             out.push(Object.assign({ kind: "stale", text: Tr.t("%1 still runs its old version").arg(c.name) }, c));
@@ -1085,6 +1089,8 @@ Item {
         return { value: shown || "—", hint: lines.length ? lines.join("\n") : Tr.t("Nothing that runs here or that you use.") };
     }
     function tileAfter() {
+        if (facts.snapshot)
+            return { value: Tr.t("restart"), label: facts.systemLabel, hint: Tr.t("Restart the computer to finish.") };
         if (checked) {
             const reboot = afterChecks.find(c => c.kind === "reboot");
             const stale = afterChecks.filter(c => c.kind === "stale");
@@ -1579,9 +1585,9 @@ Item {
                             anchors.centerIn: parent
                             anchors.verticalCenterOffset: -8
                             visible: dash.resting && !dash.checkShown && !(ringHover.hovered && dash.ringAction !== "")
-                            name: "check"
+                            name: facts.snapshot ? "restart_alt" : "check"
                             size: 34
-                            color: Theme.surfaceVariantText
+                            color: facts.snapshot ? Theme.warning : Theme.surfaceVariantText
                         }
 
                         Column {
@@ -1599,7 +1605,7 @@ Item {
                             StyledText {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 topPadding: dash.resting && !dash.checkShown ? 34 : 0
-                                text: dash.live ? dash.estText : dash.checkShown ? Math.round((dash.host ? dash.host.checkFraction || 0 : 0) * 100) + "%" : dash.pending || dash.preparing ? (dash.pendingCount === 1 ? Tr.t("update") : Tr.t("updates")) : dash.resting ? Tr.t("up to date") : (dash.edition && dash.failedTotal > 0 ? Tr.t("with failures") : Tr.t("updated"))
+                                text: dash.live ? dash.estText : dash.checkShown ? Math.round((dash.host ? dash.host.checkFraction || 0 : 0) * 100) + "%" : dash.pending || dash.preparing ? (dash.pendingCount === 1 ? Tr.t("update") : Tr.t("updates")) : dash.resting ? (facts.snapshot ? Tr.t("restart") : Tr.t("up to date")) : (dash.edition && dash.failedTotal > 0 ? Tr.t("with failures") : Tr.t("updated"))
                                 font.pixelSize: Theme.fontSizeSmall - 1
                                 color: Theme.surfaceVariantText
                             }
@@ -2594,6 +2600,8 @@ Item {
                                                     const c = act.modelData;
                                                     switch (c.kind) {
                                                     case "reboot":
+                                                        if (c.snapshot)
+                                                            return facts.systemLabel;
                                                         return c.needed ? Tr.t("Something the system runs on was updated.") : Tr.t("No kernel, core library or system service asks for it.");
                                                     case "service":
                                                         return c.restarted ? Tr.t("Restarted by itself at %1.").arg(new Date(c.at * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)) : Tr.t("It picks up the new version when it restarts, or at the next boot.");

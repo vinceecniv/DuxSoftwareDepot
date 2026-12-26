@@ -55,6 +55,7 @@ ColumnLayout {
         pending: pd.pending
         live: pd.live
         settling: pd.settling
+        edition: pd.edition
     }
 
     readonly property var others: facts.predictions(stories).filter(p => p.kind !== "calm")
@@ -86,11 +87,13 @@ ColumnLayout {
             return factsSettling ? Tr.t("Reading the updates…") : facts.urgency(stories);
         if (checking)
             return Tr.t("Checking for updates…");
-        return Tr.t("Your system is up to date!");
+        return facts.snapshot ? Tr.t("A restart is needed") : Tr.t("Your system is up to date!");
     }
     readonly property string bandSub: {
         if (live)
             return engine.progressDetail || "";
+        if (resting && facts.snapshot)
+            return facts.systemLabel;
         if (resting)
             return widgetRoot && widgetRoot.lastUpdateUnix > 0 ? Tr.t("Updated %1").arg(widgetRoot.formatAgo(widgetRoot.lastUpdateUnix)) : "";
         return others.length ? others.map(p => p.text).join(" · ") : Tr.t("Nothing to do afterwards.");

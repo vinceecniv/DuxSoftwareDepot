@@ -19,6 +19,40 @@ QtObject {
     property bool preparing: false
     property bool live: false
     property bool settling: false
+    property var edition: null
+    property bool reviewing: false
+
+    // A saved run outlives its snapshot. Only the current receipt can say
+    // that activation is still pending, even if the banner was dismissed.
+    readonly property bool simulated: Backend.replaying || !!(edition && edition.replay) || !!(widgetRoot && widgetRoot.staged)
+    readonly property string snapshot: {
+        if (simulated || !Backend.hasPendingSnapshot)
+            return "";
+        const id = Backend.pendingSnapshot.default;
+        return !reviewing || (edition && edition.snapshot === id) ? id : "";
+    }
+    readonly property bool systemRestartPending: !!snapshot || (!reviewing && !simulated
+        && (Backend.liveRebootNeeded || (Backend.ostree && !!(widgetRoot && widgetRoot.rebootRecommended))))
+    readonly property string systemLabel: Tr.t("System packages") + (snapshot ? " (#" + snapshot + ")" : "")
+    readonly property string restartAdvice: systemLabel + " · " + Tr.t("A restart is needed")
+
+    // Old editions can contain process and service checks against the
+    // running root. Restarting those processes cannot switch the root.
+    function applicableChecks(ed) {
+        const checks = ed && ed.after ? ed.after.checks || [] : [];
+        if (!Backend.stagedActivation || !ed || ed.replay)
+            return checks;
+        return checks.filter(c => !((c.kind === "stale" || c.kind === "service") && (c.story || "").startsWith("system/")));
+    }
+
+    readonly property var afterChecks: {
+        if (live || !edition || !edition.after)
+            return [];
+        const checks = applicableChecks(edition);
+        if (!systemRestartPending)
+            return checks;
+        return [{ kind: "reboot", needed: true, snapshot: snapshot }].concat(checks.filter(c => c.kind !== "reboot"));
+    }
 
     // A story list with the user's favourites marked and lifted: a
     // favourite counts as much as an app opened every day
@@ -341,13 +375,33 @@ QtObject {
         return n ? sum / n : 0;
     }
 
-    // What a run will ask of the user afterwards, foreseen from the stories:
-    // a restart for a kernel, logging in again for the desktop, the shell
-    // restarting for the shell, a service restarting for a service
+    // Before the system pass we can only predict a reboot. Once it ends,
+    // a failed, cancelled or empty transaction must not create one.
+    function willStage(st) {
+        if (pending)
+            return true;
+        if (!live || !engine)
+            return false;
+        const states = engine.itemStates || {};
+        return (st.packages || []).some(name => {
+            const item = states["system/" + name];
+            // rpm-ostree has no snapshot number here. Its restart flag is
+            // saved only when the last pass, perhaps a Flatpak, finishes.
+            return item && !item.nothingToDo && item.status !== "error" && (item.status !== "done" || Backend.ostree);
+        });
+    }
+
     function predictions(stories) {
         const out = [];
+        let systemRestart = systemRestartPending;
         for (const st of stories) {
             const f = st.facts || ({});
+            // Logging in again would start the old desktop from the running
+            // system. A plugin in the same run still takes effect as usual.
+            if (Backend.stagedActivation && st.id.startsWith("system/")) {
+                systemRestart = systemRestart || willStage(st);
+                continue;
+            }
             if (f.role === "kernel")
                 out.push({ kind: "reboot", story: st.id, text: Tr.t("Restart to use the new kernel") });
             else if (/^system\/(dms|quickshell)$/.test(st.id) || st.id === "plugin/dankSoftwareDepot")
@@ -357,6 +411,8 @@ QtObject {
             for (const u of f.services || [])
                 out.push({ kind: "service", story: st.id, unit: u, text: Tr.t("%1 uses the new version once it restarts").arg(u.replace(/\.service$/, "")) });
         }
+        if (systemRestart && !out.some(x => x.kind === "reboot"))
+            out.push({ kind: "reboot", text: restartAdvice });
         // The same order in every state: the weightiest first
         const order = { reboot: 0, relogin: 1, shell: 2, service: 3 };
         out.sort((a, b) => order[a.kind] - order[b.kind] || a.text.localeCompare(b.text));

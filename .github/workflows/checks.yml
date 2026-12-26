@@ -114,6 +114,18 @@ jobs:
       - name: Everything else at least parses
         run: python3 -m compileall -q scripts
 
+  activation:
+    name: Dashboard restart advice (Qt Quick)
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Qt Quick and its Python bindings
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-pyqt6.qtquick qml6-module-qtquick qml6-module-qtqml-workerscript
+      - run: python3 scripts/test_activation.py
+
   apt:
     name: What apt-get upgrade keeps back · ${{ matrix.image }}
     runs-on: ubuntu-latest

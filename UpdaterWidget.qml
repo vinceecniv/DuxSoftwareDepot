@@ -634,38 +634,42 @@ PluginComponent {
         // Some Dux Shell versions only parse stream/update-list. Leap puts
         // that list inside update-status. Keep the daemon's check schedule,
         // and only consult the local cache when it returned no native rows.
-        readonly property bool useZypperFallback: Backend.backendId === "zypper" && !Backend.replaying
+        // rpm-ostree tells the daemon nothing of a newer container image,
+        // which is how Bazzite and Bluefin arrive: that one is looked up.
+        readonly property bool useOwnCheck: (Backend.zypper || Backend.ostree) && !Backend.replaying
             && !(SystemUpdateService.availableUpdates || []).some(p => p.repo !== "flatpak")
-        property var zypperUpdates: []
-        onUseZypperFallbackChanged: {
-            if (useZypperFallback)
-                zypperCheck.restart();
+        property var ownUpdates: []
+        onUseOwnCheckChanged: {
+            if (useOwnCheck)
+                ownCheck.restart();
             else
-                zypperUpdates = [];
+                ownUpdates = [];
         }
 
         Timer {
-            id: zypperCheck
+            id: ownCheck
             interval: 400
             onTriggered: {
-                if (root.useZypperFallback && !SystemUpdateService.isChecking)
-                    zypperProcess.running = true;
+                if (root.useOwnCheck && !SystemUpdateService.isChecking)
+                    ownCheckProcess.running = true;
             }
         }
 
         Process {
-            id: zypperProcess
-            command: [Backend.python, Backend.metadataHelper, "zypper-updates"]
+            id: ownCheckProcess
+            command: Backend.ostree ? [Backend.python, Backend.packageHelper, "updates"]
+                : [Backend.python, Backend.metadataHelper, "zypper-updates"]
             stdout: StdioCollector {
                 onStreamFinished: {
-                    if (!root.useZypperFallback)
+                    // Empty: the registry was out of reach. Keep what is known.
+                    if (!root.useOwnCheck || text.trim() === "")
                         return;
                     try {
-                        root.zypperUpdates = JSON.parse(text);
+                        root.ownUpdates = JSON.parse(text);
                         store.refresh(root.pendingUpdates);
                         sizesDebounce.restart();
                     } catch (e) {
-                        console.warn("DuxSoftwareDepot: cannot read cached Zypper updates", e);
+                        console.warn("DuxSoftwareDepot: cannot read the updates", e);
                     }
                 }
             }
@@ -678,8 +682,8 @@ PluginComponent {
             // the simulation.
             let raw = Backend.replaying ? (Backend.simPackages || [])
                 : (_serviceHasState ? (SystemUpdateService.availableUpdates || []) : ((pluginData.updatesSnapshot || {}).packages || []));
-            if (useZypperFallback && !raw.some(p => p.repo !== "flatpak"))
-                raw = raw.concat(zypperUpdates.filter(p => !heldNames.has(p.name)));
+            if (useOwnCheck && !raw.some(p => p.repo !== "flatpak"))
+                raw = raw.concat(ownUpdates.filter(p => !heldNames.has(p.name)));
             // The daemon can name the same package twice — one entry per
             // repository carrying it, which for a package in two enabled Coprs is
             // two. The list has always collapsed those, because it keys its rows
@@ -3424,8 +3428,8 @@ PluginComponent {
                 if (engine.phase !== "verifying")
                     Backend.finishRecording();
                 root._quietNotificationsUntil = Date.now() + 30000;
-                if (root.useZypperFallback)
-                    zypperCheck.restart();
+                if (root.useOwnCheck)
+                    ownCheck.restart();
                 root._saveFailures();
                 // A run that finishes into verification has every system and
                 // Flatpak row sitting at "confirming" — that is what verification
@@ -3731,13 +3735,13 @@ PluginComponent {
             function onIsCheckingChanged() {
                 if (!SystemUpdateService.isChecking)
                     Backend.refreshPending();
-                if (root.useZypperFallback && !SystemUpdateService.isChecking)
-                    zypperCheck.restart();
+                if (root.useOwnCheck && !SystemUpdateService.isChecking)
+                    ownCheck.restart();
             }
 
             function onLastCheckUnixChanged() {
-                if (root.useZypperFallback)
-                    zypperCheck.restart();
+                if (root.useOwnCheck)
+                    ownCheck.restart();
                 root._saveUpdatesSnapshot();
                 root._pruneRestoredFailures();
             }

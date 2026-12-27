@@ -15,6 +15,7 @@ Usage: ostree_helper.py [plan] <install|remove|upgrade|downgrade> <spec>...
        ostree_helper.py install --copr <owner/project> <spec>...
        ostree_helper.py selftest
        ostree_helper.py pending          what the next boot changes (JSON)
+       ostree_helper.py updates          a newer container image, if any (JSON)
 
 `--copr` adds that Copr before layering, so a package found by the Copr search
 costs one authorisation instead of two — the same option rpm_helper.py takes,
@@ -46,11 +47,18 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 import outlive
 
 RPM_OSTREE = "rpm-ostree"
 ACTIONS = ("install", "remove", "upgrade", "downgrade")
+IN_IMAGE = "that package came with the image rather than being layered; removing it needs an override"
+# rpm-ostree does one thing at a time and refuses the rest outright. Usually
+# that is the shell's own `upgrade --check`, over in seconds.
+BUSY = "Transaction in progress"
+BUSY_TRIES = 30
+BUSY_WAIT = 2
 
 
 def emit(obj):
@@ -73,6 +81,11 @@ DOWNLOADING = re.compile(r"^(Downloading|Receiving|Fetching|Importing packages)"
 INSTALLING = re.compile(
     r"^(Applying|Installing|Running pre|Running post|Writing|Committing|"
     r"Staging deployment|Building|Generating)", re.I)
+# Bazzite, Bluefin and the like arrive as a container image, layer by layer:
+# "ostree chunk layers needed: 74 (3.4 GB)", then "[1/74] Fetching ostree
+# chunk e9999e91bc64361f14a (20.3 MB)...done"
+LAYERS_NEEDED = re.compile(r"layers needed:\s*\d+\s*\(([\d.]+)\s*([kKMG]?i?B)\)", re.I)
+LAYER = re.compile(r"^\[\d+/\d+\]\s*Fetching .*\(([\d.]+)\s*([kKMG]?i?B)\)", re.I)
 PERCENT = re.compile(r"(\d{1,3})%")
 STAGED = re.compile(r"(queued for next boot|Staging deployment)", re.I)
 # The summary blocks at the end: "Added:", "Removed:", "Upgraded:", each
@@ -132,6 +145,8 @@ class Reporter:
         self.staged = False
         self.planned = False
         self.phase = ""
+        self.layer_bytes = 0
+        self.layers_done = 0
 
     def line(self, raw):
         text = raw.rstrip()
@@ -144,24 +159,39 @@ class Reporter:
         if download and not self.planned:
             self.plan(_bytes(download.group(2), download.group(3)))
             return
+        needed = LAYERS_NEEDED.search(text)
+        if needed:
+            self.layer_bytes += _bytes(needed.group(1), needed.group(2))
+            return
+        layer = LAYER.match(text)
+        if layer:
+            self.plan(self.layer_bytes)
+            self.layers_done += _bytes(layer.group(1), layer.group(2))
+            self._phase("download", 100 * self.layers_done // self.layer_bytes if self.layer_bytes else None)
+            return
         if RESOLVING.match(text):
-            emit({"event": "status", "message": "repos"})
+            # With the image in, this is no longer the preparation
+            if self.layers_done:
+                self._phase("install", None)
+            else:
+                emit({"event": "status", "message": "repos"})
             return
         percent = PERCENT.search(text)
         if DOWNLOADING.match(text):
-            self._phase("download", percent)
+            self._phase("download", percent and int(percent.group(1)))
             return
         if INSTALLING.match(text):
-            self._phase("install", percent)
+            self._phase("install", percent and int(percent.group(1)))
 
     def _phase(self, phase, percent):
         name = self.specs[0] if self.specs else "system"
         if phase != self.phase:
             self.phase = phase
             emit({"event": "op-start", "name": name, "phase": phase})
-        if percent:
+        if percent is not None:
             emit({"event": "progress", "name": name, "phase": phase,
-                  "percent": min(100, int(percent.group(1)))})
+                  "percent": min(100, percent),
+                  **({"totalTransferred": self.layers_done} if self.layers_done else {})})
 
     def plan(self, total_download=0, ops=None):
         """The transaction as far as it is known, emitted once."""
@@ -206,26 +236,74 @@ def _query(*args):
     return json.loads(result.stdout)
 
 
+CONTAINER = re.compile(r"^(?:ostree-unverified-registry:|ostree-remote-registry:[^:]+:|"
+                       r"(?:ostree-image-signed|ostree-unverified-image|ostree-remote-image:[^:]+):(?:docker://|registry:))")
+
+
+def registry_image(deployment):
+    """host/name:tag of a deployment that came out of a container registry."""
+    reference = deployment.get("container-image-reference") or ""
+    return CONTAINER.sub("", reference) if CONTAINER.match(reference) else ""
+
+
 def image_name(deployment):
     """What the update list calls the image: where it comes from."""
-    return deployment.get("container-image-reference") or deployment.get("origin") or "system"
+    return registry_image(deployment) or deployment.get("container-image-reference") \
+        or deployment.get("origin") or "system"
+
+
+def _is_booted(deployment):
+    return bool(deployment.get("booted"))
+
+
+def _image_id(deployment):
+    """The image without what is layered on it. A rebuild can keep its version."""
+    return deployment.get("container-image-reference-digest") or deployment.get("version")
+
+
+def updates():
+    """The newer image in the registry, as a row for the update list.
+
+    For a container image `rpm-ostree upgrade --check` only looks at layered
+    packages and says there is nothing (coreos/rpm-ostree#1579), so the shell's
+    daemon never hears of one. The registry tells anyone; skopeo is what
+    rpm-ostree itself pulls with.
+    """
+    deployments = _query("status", "--json").get("deployments") or []
+    booted = next(filter(_is_booted, deployments), None)
+    image = registry_image(deployments[0]) if booted else ""
+    if not image:
+        return []
+    result = subprocess.run(["skopeo", "inspect", "--no-tags", "docker://" + image],
+                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or "cannot read %s" % image)
+    found = json.loads(result.stdout)
+    if found["Digest"] == deployments[0].get("container-image-reference-digest"):
+        return []
+    version = (found.get("Labels") or {}).get("org.opencontainers.image.version") or found["Digest"][7:19]
+    return [{"name": image, "repo": "ostree", "backend": "rpm-ostree",
+             "fromVersion": booted.get("version") or "", "toVersion": version}]
 
 
 def pending():
     """{active, default, label, changes}, or {} when the next boot is this one."""
     deployments = _query("status", "--json").get("deployments") or []
-    booted = next((d for d in deployments if d.get("booted")), None)
+    booted = next(filter(_is_booted, deployments), None)
     if booted is None or deployments[0] is booted:
         return {}
     following = deployments[0]
     changes = {}
-    if following.get("version") and following.get("version") != booted.get("version"):
-        changes[image_name(following)] = {"action": "upgrade", "versions": [following["version"]]}
+    if _image_id(following) != _image_id(booted):
+        changes[image_name(following)] = {"action": "upgrade", "versions": [following.get("version") or ""]}
     diff = _query("db", "diff", "--format=json", booted["checksum"], following["checksum"])
     for name, kind, detail in diff.get("pkgdiff") or []:
         new = detail.get("NewPackage")
         changes[name] = {"action": DIFF_ACTIONS.get(kind, "upgrade"),
                          "versions": [new[1]] if new else []}
+    # Layered and taken off again: another deployment, the same system
+    if not changes:
+        return {}
     return {"active": booted["id"], "default": following["id"],
             "label": following.get("version") or following["checksum"][:10], "changes": changes}
 
@@ -321,6 +399,13 @@ def run(action, specs, dry_run=False, coprs=()):
         argv = [RPM_OSTREE, "uninstall", "--idempotent"] + list(specs)
 
     code = run_command(argv, reporter)
+    for _ in range(BUSY_TRIES):
+        if code == 0 or not any(BUSY in line for line in reporter.lines):
+            break
+        emit({"event": "status", "message": "repos"})
+        time.sleep(BUSY_WAIT)
+        reporter = Reporter(specs)
+        code = run_command(argv, reporter)
     summary = parse_summary(reporter.lines)
     # Nothing said "Will download", so the plan is whatever it turned out to
     # be — late for a progress bar, but it is what happened
@@ -330,12 +415,16 @@ def run(action, specs, dry_run=False, coprs=()):
         tail = [l for l in reporter.lines if l.strip()][-3:]
         message = " · ".join(tail) or ("%s exited %d" % (RPM_OSTREE, code))
         if "not currently requested" in message or "not layered" in message:
-            message = ("that package came with the image rather than being "
-                       "layered; removing it needs an override")
+            message = IN_IMAGE
         emit({"event": "error", "message": message})
         emit({"event": "done", "ok": False, "failed": list(specs)})
         return 1
 
+    if action == "remove" and not reporter.staged:
+        # --idempotent also accepts a package that was never layered
+        emit({"event": "error", "message": IN_IMAGE})
+        done(False, specs)
+        return 1
     # "No upgrade available" and "No change" end well without staging anything
     if not reporter.staged:
         done(True, specs, nothingToDo=True)
@@ -363,6 +452,13 @@ def main():
             print(json.dumps(pending()))
         except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError):
             print("{}")
+        return 0
+    if argv == ["updates"]:
+        try:
+            print(json.dumps(updates()))
+        except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
         return 0
     dry_run = bool(argv) and argv[0] == "plan"
     if dry_run:

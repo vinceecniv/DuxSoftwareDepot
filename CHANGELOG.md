@@ -13,6 +13,7 @@ in-app when the plugin offers its own update.
   transactional variant. Experimental. (#75, thanks @daym)
 - **System updates on Atomic Fedora are reported correctly.** A finished one
   was shown as failed, without asking for the restart it needs.
+- **System updates on Bazzite and Bluefin.** They never showed up in the list.
 - **See what the next restart changes.** On Atomic Fedora and transactional
   Leap, also when it was prepared elsewhere.
 - **One app that cannot be installed no longer blocks a whole app list.**

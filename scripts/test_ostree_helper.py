@@ -146,6 +146,26 @@ ok &= check("plan emitted from the specs",
 ok &= check("warns that sizes are unknown", any(e["event"] == "warning" for e in events))
 ok &= check("ends in done ok", events[-1]["event"] == "done" and events[-1]["ok"] is True)
 
+print("waits for another rpm-ostree transaction")
+answers = [("error: Transaction in progress: upgrade --check\n You can cancel the current transaction with `rpm-ostree cancel`", 1),
+           ("Staging deployment... done", 0)]
+real_command, oh.BUSY_WAIT = oh.run_command, 0
+def answer(argv, reporter):
+    text, code = answers.pop(0)
+    for line in text.split("\n"):
+        reporter.line(line)
+    return code
+oh.run_command = answer
+events = []
+oh.emit = lambda obj: events.append(obj)
+ok &= check("and then goes ahead", oh.run("upgrade", ["x"]) == 0 and not answers and events[-1]["staged"] is True
+            and not any(e["event"] == "error" for e in events), json.dumps(events))
+answers = [("No change.", 0)]
+events = []
+ok &= check("removing what came with the image is refused", oh.run("remove", ["bash"]) == 1
+            and events[-1]["ok"] is False and any(oh.IN_IMAGE == e.get("message") for e in events))
+oh.run_command = real_command
+
 print("downgrade is refused, not guessed")
 events = []
 oh.emit = lambda obj: events.append(obj)
@@ -169,8 +189,42 @@ ok &= check("and every package", {n: c["action"] for n, c in found["changes"].it
 ok &= check("identifies and labels the deployment", (found["default"], found["label"]) == ("f-bbb.0", "45.2"))
 listed = [dict(NEXT, version="45.1"), NOW]
 ok &= check("a layered package is not an image update", IMAGE not in real_pending()["changes"])
+full, DIFF = DIFF, {"pkgdiff": []}
+ok &= check("nor is one that was added and taken off again", real_pending() == {})
+DIFF = full
 listed = [NOW, NEXT]
 ok &= check("nothing pending once the running one is next again", real_pending() == {})
+
+print("a container image is looked up in its registry")
+from types import SimpleNamespace
+BLUEFIN = "ghcr.io/ublue-os/bluefin:stable"
+for prefix in ("ostree-unverified-registry:", "ostree-image-signed:docker://", "ostree-unverified-image:docker://",
+               "ostree-remote-registry:fedora:", "ostree-remote-image:fedora:docker://"):
+    ok &= check(prefix, oh.registry_image({"container-image-reference": prefix + BLUEFIN}) == BLUEFIN)
+NOW = {"id": "a.0", "checksum": "aaa", "version": "45.1", "booted": True, "container-image-reference-digest": "sha256:old",
+       "container-image-reference": "ostree-image-signed:docker://" + BLUEFIN}
+NEXT = dict(NOW, id="b.0", checksum="bbb", booted=False, **{"container-image-reference-digest": "sha256:new"})
+oh.subprocess.run = lambda *a, **k: SimpleNamespace(returncode=0, stderr="", stdout=json.dumps(
+    {"Digest": "sha256:new", "Labels": {"org.opencontainers.image.version": "45.2"}}))
+listed = [NOW]
+ok &= check("a newer one is an update", oh.updates() == [{"name": BLUEFIN, "repo": "ostree", "backend": "rpm-ostree",
+                                                       "fromVersion": "45.1", "toVersion": "45.2"}])
+listed = [NEXT, NOW]
+ok &= check("not once it is staged", oh.updates() == [])
+ok &= check("a rebuild with the same version is pending", real_pending()["changes"][BLUEFIN]["versions"] == ["45.1"])
+listed = [dict(NOW, **{"container-image-reference": None, "origin": IMAGE})]
+ok &= check("a classic image is left to the daemon", oh.updates() == [])
+events = []
+oh.emit = lambda obj: events.append(obj)
+reporter = oh.Reporter([BLUEFIN])
+for text in ("ostree chunk layers needed: 2 (3.0 MB)", "custom layers needed: 1 (1.0 MB)",
+             "[1/3] Fetching ostree chunk e9999e91bc64361f14a (2.0 MB)...done", "[2/3] Fetching layer ad86f09c730a9c3fd69 (1.0 MB)...done",
+             "Checking out tree 5a9f0e1... done"):
+    reporter.line(text)
+ok &= check("layers give a size and a percentage", [e["totalDownloadBytes"] for e in events if e["event"] == "plan"] == [4000000]
+            and [e["percent"] for e in events if e["event"] == "progress"] == [50, 75]
+            and [e["totalTransferred"] for e in events if e["event"] == "progress"] == [2000000, 3000000], json.dumps(events))
+ok &= check("after the last layer it installs", events[-1]["event"] == "op-start" and events[-1]["phase"] == "install")
 
 print()
 print("ALL OK" if ok else "FAILURES")

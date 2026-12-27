@@ -5498,7 +5498,9 @@ FloatingWindow {
         // prompt read as "no Flatpak updates" for weeks that way (#36).
         Rectangle {
             Layout.fillWidth: true
-            visible: SystemUpdateService.hasError && !SystemUpdateService.isChecking && win.pendingUpdates.length > 0
+            // A check started just before a run fails on the lock the run
+            // holds, and there is another one right after it
+            visible: SystemUpdateService.hasError && !SystemUpdateService.isChecking && !win.engine.running && win.pendingUpdates.length > 0
             implicitHeight: checkFailedRow.implicitHeight + Theme.spacingM * 2
             radius: Theme.cornerRadius
             color: Theme.withAlpha(Theme.error, 0.12)

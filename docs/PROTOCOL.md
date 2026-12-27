@@ -234,6 +234,12 @@ uses too. It is read from the deployments themselves, so an update staged in a
 terminal shows up and a rollback or `cleanup -p` clears it. The image is one of
 the changes, under its origin: that is the name the update list gives it.
 
+Bazzite and Bluefin are container images. `rpm-ostree upgrade --check` never
+reports a newer one (coreos/rpm-ostree#1579), so the daemon does not either.
+`ostree_helper.py updates` compares the image's digest with the registry's,
+through `skopeo`, which rpm-ostree itself depends on. The widget asks for it
+whenever the daemon has no system rows, as it does for Zypper on Leap.
+
 Two notes on the metadata sources, both of which apply to Fedora too:
 changelogs and AppStream data are only as present as their distro
 package (`appstream-data`, `appstream`, `archlinux-appstream-data`) —

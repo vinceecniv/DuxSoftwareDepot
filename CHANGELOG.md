@@ -3,6 +3,11 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## Unreleased
+
+- **Run closes the window.** When you open an AppImage from the file manager
+  and press Run, only the app stays on screen. (#74)
+
 ## 2.8.1 — 2026-12-24
 
 - **"What's new" scrolls.** Long notes ran past the bottom of the window. (#73)

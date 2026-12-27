@@ -43,6 +43,8 @@ Item {
     // system rather than about this tab — but this is where you stand when
     // the question comes up
     signal sourcesRequested()
+    // The file the window was opened for has been started (#74)
+    signal windowDone()
 
     // Bumped by the window when software changed elsewhere (Installed tab,
     // update run) so the Installed-chips stay current.
@@ -360,6 +362,7 @@ Item {
 
         onInstallRequested: (args, label) => view.installAppimage(args, label)
         onFlatpakInstallRequested: (path, label, appid, icon) => view.installFlatpakFile(path, label, appid, icon)
+        onWindowDone: view.windowDone()
     }
 
     // ── Lists of apps ────────────────────────────────────────────────────────
@@ -495,8 +498,8 @@ Item {
         })), 0, label);
     }
 
-    function offerAppimageFile(path) {
-        offerDialog.openWithFile(path);
+    function offerAppimageFile(path, openedWindow) {
+        offerDialog.openWithFile(path, openedWindow);
     }
 
     // ── Instant search ───────────────────────────────────────────────────────

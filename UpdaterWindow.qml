@@ -3660,6 +3660,7 @@ FloatingWindow {
     function openAppimageFile(path) {
         if (!path)
             return;
+        const openedWindow = !visible;
         activate();
         openTab(2);
         // The view may have only just been created by openTab, so hand the
@@ -3667,7 +3668,7 @@ FloatingWindow {
         Qt.callLater(() => {
             const view = tabView(2);
             if (view && view.offerAppimageFile)
-                view.offerAppimageFile(path);
+                view.offerAppimageFile(path, openedWindow);
         });
     }
 
@@ -6117,6 +6118,7 @@ FloatingWindow {
                 hasBrew: win.widgetRoot ? win.widgetRoot.brewSupported === true : false
                 hasSnap: win.widgetRoot ? win.widgetRoot.snapSupported === true : false
                 onSourcesRequested: sourcesDialog.open()
+                onWindowDone: win.visible = false
                 onStagedChange: {
                     if (win.widgetRoot)
                         win.widgetRoot.noteStagedChange();

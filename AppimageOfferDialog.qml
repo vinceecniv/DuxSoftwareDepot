@@ -40,11 +40,16 @@ Item {
     // "flatpak" once appimage.py has said the file is a bundle or a
     // .flatpakref; it is then read and installed by flatpak_helper.py
     property string fileKind: ""
+    // The window was opened for this file alone, so once the app runs there
+    // is nothing left to show in it (#74)
+    property bool windowForFile: false
     readonly property bool isFlatpak: fileKind === "flatpak"
 
     // args for scripts/appimage.py, and the name to show while it runs
     signal installRequested(var args, string label)
     signal flatpakInstallRequested(string path, string label, string appid, string icon)
+    // The app runs, and the window that was opened for it can go
+    signal windowDone()
 
     readonly property string scriptPath: Qt.resolvedUrl("scripts/appimage.py").toString().replace("file://", "")
     readonly property string flatpakHelper: Qt.resolvedUrl("scripts/flatpak_helper.py").toString().replace("file://", "")
@@ -73,13 +78,17 @@ Item {
         failed = false;
         runFailed = false;
         fileKind = "";
+        windowForFile = false;
         closeTimer.stop();
         animActive = true;
         sourceField.text = "";
         sourceField.forceActiveFocus();
     }
 
-    function openWithFile(path) {
+    function openWithFile(path, openedWindow) {
+        // A second file while the first is still being asked about finds the
+        // window open, but that is still the window the first one opened
+        windowForFile = openedWindow === true || (animActive && windowForFile);
         source = path;
         sourceField.text = path;
         info = null;
@@ -221,10 +230,15 @@ Item {
                 // Another file may have been picked in the meantime
                 if (!dialog.info || dialog.info.path !== runProc.path)
                     return;
-                if (ok)
+                if (ok) {
+                    // Cancelled while it started: the window is in use again
+                    const done = dialog.animActive && dialog.windowForFile;
                     dialog.close();
-                else
+                    if (done)
+                        dialog.windowDone();
+                } else {
                     dialog.runFailed = true;
+                }
             }
         }
     }

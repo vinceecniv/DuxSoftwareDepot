@@ -700,7 +700,7 @@ Item {
             out.push(n === 1 ? Tr.t("It fixes a known vulnerability, rated %1.").arg(severityLabel(f.advisory.severity || "")) : Tr.t("It fixes %1 known vulnerabilities, rated %2.").arg(n).arg(severityLabel(f.advisory.severity || "")));
         else if (n === 0)
             out.push(Tr.t("The distribution marks it as a security update, rated %1.").arg(severityLabel(f.advisory.severity || "")));
-        if (f.role === "kernel" && (!Backend.transactional || facts.willStage(st) || facts.awaitingBoot(st)))
+        if (f.role === "kernel" && (!Backend.stagedActivation || facts.willStage(st) || facts.awaitingBoot(st)))
             out.push(Tr.t("The new kernel is used after a restart."));
         else if (f.role === "desktop")
             out.push(Tr.t("It is part of your desktop."));
@@ -1992,7 +1992,7 @@ Item {
                         out.push(kernelPanel.newSeries ? Tr.t("A new kernel series, %1: new drivers and features, besides the fixes.").arg(kernelPanel.series) : Tr.t("A maintenance release in the %1 series: fixes, no new features.").arg(kernelPanel.series));
                         if (kernelPanel.st && kernelPanel.st.facts.advisory && dash.cvesOf(kernelPanel.st) > 0)
                             out.push(Tr.t("It fixes %1 known vulnerabilities, rated %2.").arg(dash.cvesOf(kernelPanel.st)).arg(dash.severityLabel(kernelPanel.st.facts.advisory.severity || "")));
-                        if (Backend.transactional && kernelPanel.st) {
+                        if (Backend.stagedActivation && kernelPanel.st) {
                             if (facts.willStage(kernelPanel.st) || facts.awaitingBoot(kernelPanel.st))
                                 out.push(Tr.t("The new kernel is used after a restart."));
                         } else if (kernelPanel.reboot)

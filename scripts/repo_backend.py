@@ -16,6 +16,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -217,6 +218,8 @@ def list_pacman_repos():
 
 def list_flatpak_remotes():
     remotes = []
+    if not shutil.which("flatpak"):
+        return remotes
     result = _run(["flatpak", "remotes", "--columns=name,title,url,options"])
     if result.returncode != 0:
         return remotes

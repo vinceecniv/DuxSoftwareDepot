@@ -113,10 +113,10 @@ Item {
         let apps = _step.apps;
         if (_step.kind === "system") {
             apps = _good.concat(_newCopr);
-            if (Backend.zypper) {
-                _mark(apps.filter(app => !Backend.canInstallSource(app.source)), "error", Backend.systemRepoLabel);
-                apps = apps.filter(app => Backend.canInstallSource(app.source));
-            }
+            // One that cannot go in says so on its own row; the rest carry on
+            for (const app of apps.filter(app => !Backend.canInstallSource(app.source)))
+                _mark([app], "error", Backend.pendingChange(app.source.ref) ? Tr.t("takes effect after reboot") : Tr.t("Not available for this system"));
+            apps = apps.filter(app => Backend.canInstallSource(app.source));
             if (apps.length === 0) {
                 _next();
                 return;

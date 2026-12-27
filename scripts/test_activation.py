@@ -41,7 +41,8 @@ class Activation(unittest.TestCase):
         self.context.setContextProperty("Backend", {
             "stagedActivation": transactional or ostree, "ostree": ostree,
             "transactional": transactional, "replaying": False, "liveRebootNeeded": live_reboot,
-            "hasPendingSnapshot": bool(snapshot), "pendingSnapshot": {"default": snapshot}})
+            "hasPendingSnapshot": bool(snapshot), "pendingSnapshot": {"default": snapshot},
+            "pendingName": snapshot if ostree else "#" + snapshot})
 
     def setUp(self):
         self.backend()
@@ -120,18 +121,22 @@ class Activation(unittest.TestCase):
         self.assertEqual(self.checks(), [])
         self.assertEqual(self.kinds([FLATPAK]), ["calm"])
 
-    def test_ostree_deployment_without_a_snapshot_number(self):
+    def test_ostree_deployment(self):
         self.backend(transactional=False, ostree=True)
         self.assertEqual(self.kinds([FLATPAK]), ["calm"])
         self.assertEqual(self.kinds(DESKTOP + [SERVICE]), ["reboot"])
         self.facts.setProperty("pending", False)
         self.facts.setProperty("live", True)
-        self.facts.setProperty("engine", {"itemStates": {"system/dms-git": {"status": "done"}}})
+        self.facts.setProperty("engine", {"itemStates": {"system/dms-git": {"status": "active"}}})
         self.assertEqual(self.kinds(DESKTOP + [FLATPAK]), ["reboot"])
+        self.backend("45.20261226.0", transactional=False, ostree=True)
+        self.facts.setProperty("engine", {"itemStates": {"system/dms-git": {"status": "done"}}})
+        self.assertIn("(45.20261226.0)", self.predict(DESKTOP + [FLATPAK])[0]["text"])
         self.facts.setProperty("live", False)
-        self.facts.setProperty("widgetRoot", {"rebootRecommended": True})
         self.facts.setProperty("edition", {"after": {"checks": []}})
         self.assertTrue(self.checks()[0]["needed"])
+        self.backend(transactional=False, ostree=True)  # rpm-ostree cleanup -p
+        self.assertEqual(self.checks(), [])
 
     def test_live(self):
         self.backend(transactional=False)

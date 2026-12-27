@@ -13,8 +13,10 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 
+import outlive
 import pkg_backend
 import transactional_update as snapshots
 import zypper_backend as zypp
@@ -23,10 +25,11 @@ import zypper_backend as zypp
 ACTIONS = {"install": "install", "remove": "remove", "upgrade": "update", "sysupgrade": "update"}
 SUCCESS = (0, 102, 103)  # 102: reboot; 103: restart package management
 TU = "/usr/sbin/transactional-update"
+PROBLEM = re.compile(r"^(error|problem|nothing provides|no provider)\b|\b(failed|not found|is locked)\b", re.I)
 
 
 def emit(event, **fields):
-    print(json.dumps({"event": event, **fields}), flush=True)
+    outlive.emit({"event": event, **fields})
 
 
 def check_mode(expected=None):
@@ -123,8 +126,11 @@ def live(action, names):
     total = completed = percent = 0
     # Drain output even if a scriptlet breaks the XML. Never interrupt rpm
     # or repeat a transaction just because its progress stream was invalid.
-    with subprocess.Popen(command("live", action, names), stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, text=True, errors="replace") as proc:
+    # Our own stderr is a pipe to the window, which can go away before Zypper
+    # is done. Writing into it then would end Zypper mid-transaction.
+    with tempfile.TemporaryFile(mode="w+", errors="replace") as stderr, \
+            subprocess.Popen(command("live", action, names), stdin=subprocess.DEVNULL, stderr=stderr,
+                             stdout=subprocess.PIPE, text=True, errors="replace") as proc:
         for line in proc.stdout:
             if parser is None:
                 continue
@@ -156,11 +162,14 @@ def live(action, names):
                 emit("warning", message=f"Incomplete Zypper progress: {error}")
                 parser = None
         code = proc.wait()
+        stderr.seek(0)
+        said = stderr.read().strip()
     if code not in SUCCESS or errors:
         detail = {7: "Package management is locked. Wait for the other transaction to finish.",
                   106: "Zypper skipped unavailable repositories. Check for incomplete updates.",
                   107: "An RPM script failed. Check the installed packages."}
-        raise RuntimeError(" · ".join(errors[-3:]) or detail.get(code, f"Zypper exited with code {code}"))
+        raise RuntimeError(" · ".join(errors[-3:]) or detail.get(code) or said[-500:]
+                           or f"Zypper exited with code {code}")
     if action in ("install", "remove"):
         verify_request(action, names, snapshots.inventory())
     if total:
@@ -174,6 +183,7 @@ def live(action, names):
 def staged(action, names):
     args = command("transactional", action, names)
     log = collections.deque(maxlen=8)
+    problems = collections.deque(maxlen=3)
     created = None
     before = snapshots.state()
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -182,6 +192,9 @@ def staged(action, names):
             text = line.strip()
             if text:
                 log.append(text)
+                # What went wrong comes before a page of snapshot cleanup
+                if PROBLEM.search(text):
+                    problems.append(text)
             # tukit open prints this ID. Do not infer it from the largest
             # snapshot number or attribute another updater's default to us.
             match = re.fullmatch(r"ID: ([1-9][0-9]*)", text)
@@ -190,7 +203,7 @@ def staged(action, names):
                 emit("transaction", percent=0)
         code = proc.wait()
     if code:
-        raise RuntimeError(" · ".join(log) or f"transactional-update exited with code {code}")
+        raise RuntimeError(" · ".join(problems or log) or f"transactional-update exited with code {code}")
     after = snapshots.state()
     if before == after:
         if action in ("install", "remove"):
@@ -227,6 +240,7 @@ def run(args):
         return preview(mode, action, names)
     if os.geteuid() != 0:
         raise RuntimeError("Package changes require authorization")
+    outlive.the_caller()
     emit("status", message="repos")
     return staged(action, names) if mode == "transactional" else live(action, names)
 

@@ -226,7 +226,13 @@ image calls itself — and routes to `scripts/ostree_helper.py`.
 | Repository list & switches | libdnf5 | the `.repo` files themselves (`repo_backend.list_repo_files`) |
 | Adding a Copr | `dnf copr enable` | the hub's own `.repo` file, fetched and written — the same file under the same name |
 | Removing a base package | ordinary removal | refused with a reason: it needs `rpm-ostree override remove`, which changes what the image is |
-| After a successful run | in use | `done` carries `staged: true`, the UI says "takes effect after reboot" and raises the reboot notice |
+| After a successful run | in use | `done` carries `staged: true` and `pending`; the UI says "takes effect after reboot" and raises the reboot notice |
+| What the next boot changes | — | `ostree_helper.py pending`: `rpm-ostree status` and `db diff`, both answered without root |
+
+`pending` is `{active, default, label, changes}`, the shape transactional Leap
+uses too. It is read from the deployments themselves, so an update staged in a
+terminal shows up and a rollback or `cleanup -p` clears it. The image is one of
+the changes, under its origin: that is the name the update list gives it.
 
 Two notes on the metadata sources, both of which apply to Fedora too:
 changelogs and AppStream data are only as present as their distro

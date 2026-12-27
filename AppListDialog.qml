@@ -814,7 +814,7 @@ Item {
                     text: Tr.t("Install") + " (" + dialog.pickedApps.length + ")"
                     backgroundColor: Theme.buttonBg
                     textColor: Theme.buttonText
-                    enabled: dialog.pickedApps.length > 0 && !dialog.busyElsewhere && dialog.pickedApps.every(app => Backend.canInstallSource(dialog.sourceOf(app)))
+                    enabled: dialog.pickedApps.length > 0 && !dialog.busyElsewhere && dialog.pickedApps.some(app => Backend.canInstallSource(dialog.sourceOf(app)))
                     onClicked: {
                         dialog.message = "";
                         dialog.installRequested(dialog.pickedApps.map(dialog.finalOf));

@@ -39,8 +39,10 @@ Item {
 
     // This describes a verified next boot, not the current RPM inventory.
     property var pendingSnapshot: ({})
-    readonly property bool hasPendingSnapshot: transactional && !replaying && !!pendingSnapshot.default
-    readonly property string snapshotNotice: hasPendingSnapshot ? Tr.t("A restart is needed") + " (#" + pendingSnapshot.default + ")" : ""
+    // openSUSE numbers its snapshots; an atomic Fedora names the image.
+    readonly property bool hasPendingSnapshot: stagedActivation && !replaying && !!pendingSnapshot.default
+    readonly property string pendingName: hasPendingSnapshot ? pendingSnapshot.label || "#" + pendingSnapshot.default : ""
+    readonly property string snapshotNotice: hasPendingSnapshot ? Tr.t("A restart is needed") + " (" + pendingName + ")" : ""
     property bool liveRebootNeeded: false
 
     function pendingChange(name) {
@@ -61,16 +63,16 @@ Item {
     }
 
     function noteNativeResult(event) {
-        if (!zypper || replaying)
+        if (replaying)
             return;
-        if (transactional && event.staged && event.pending)
+        if (stagedActivation && event.staged && event.pending)
             pendingSnapshot = event.pending;
-        else if (!transactional && event.needsReboot)
+        else if (!stagedActivation && event.needsReboot)
             liveRebootNeeded = true;
     }
 
     function refreshPending() {
-        if (transactional && packageHelper && !snapshotProbe.running && !replaying) {
+        if (stagedActivation && packageHelper && !snapshotProbe.running && !replaying) {
             snapshotProbe.previous = pendingSnapshot;
             snapshotProbe.command = [python, packageHelper, "pending"];
             snapshotProbe.running = true;
@@ -98,10 +100,11 @@ Item {
             return hasCopr;
         if (source.kind !== "dnf")
             return true;
-        if (!nativeChanges || !zypper)
-            return nativeChanges;
+        if (!nativeChanges || (zypper && source.family && source.family !== "zypper"))
+            return false;
+        // Already in the next boot: nothing left to install
         const change = pendingChange(source.ref);
-        return (!source.family || source.family === "zypper") && (!change || change.action === "remove");
+        return !change || change.action !== "install";
     }
 
     // The interpreter every helper runs under.
@@ -956,12 +959,10 @@ Item {
 
     // Packages whose update warrants the reboot recommendation
     readonly property var rebootPackagePattern: {
-        // Every change is staged for the next boot here, so every change is
-        // one the reboot notice is about
-        if (zypper)
-            return /$^/; // Zypper reports restart requirements; no package-name heuristic.
-        if (stagedActivation)
-            return /./;
+        // Zypper says so itself, and a staged change is known from what the
+        // next boot holds. Neither needs guessing from a package's name.
+        if (zypper || stagedActivation)
+            return /$^/;
         if (backendId === "apt")
             return /^(linux-image|linux-firmware|systemd|libc6|dbus|mesa|grub|shim|intel-microcode|amd64-microcode|nvidia)/;
         if (backendId === "pacman")

@@ -528,7 +528,6 @@ Item {
         if (running)
             return;
         previewPlan = null;
-        previewWarning = "";
         previewDebounce.restart();
     }
 
@@ -546,8 +545,7 @@ Item {
     }
 
     property string _nativeAction: "upgrade"
-    property var _zyppResult: null
-    property string previewWarning: ""
+    property var _nativeResult: null
 
     function _startPreview() {
         if (running)
@@ -557,7 +555,6 @@ Item {
             return;
         }
         previewPlan = null;
-        previewWarning = "";
         // A replay's list is a recording of another moment; resolving its
         // names against this machine answered for the few that happen to be
         // pending here ("3 packages" under a list of 104), which describes
@@ -601,8 +598,6 @@ Item {
                 } catch (e) {
                     return;
                 }
-                if (Backend.zypper && event.event === "warning")
-                    engine.previewWarning = event.message || "";
                 if (event.event !== "plan")
                     return;
                 let extra = 0;
@@ -736,7 +731,10 @@ Item {
     property var _deferredOpts: null
     // True while a requested run waits for the pre-run check — buttons show
     // their cancel state during this window too
-    readonly property bool deferred: _deferredOpts !== null
+    readonly property bool deferred: _deferredOpts !== null || _afterAbandoned !== null
+    // The helper of a cancelled run is still at it, and a run that waits
+    property bool _abandoned: false
+    property var _afterAbandoned: null
 
     Connections {
         target: SystemUpdateService
@@ -761,6 +759,10 @@ Item {
     function start(opts) {
         if (running)
             return;
+        if (helperProcess.running) {
+            _afterAbandoned = opts || {};
+            return;
+        }
         aboutToStart();
         const options = opts || {};
         // A recording is of a run, so it has to be taken from one: the list
@@ -1661,6 +1663,10 @@ Item {
     // reading; they are what tells a crash apart from a clean refusal.
     property string _helperExitNote: ""
     property bool _helperSawPlan: false
+    // Also true after Cancel: the helper runs as root and finishes what it
+    // started, so a restart or a second run has to wait for it
+    readonly property bool systemPassRunning: helperProcess.running
+    property bool _helperStarted: false
     property string _helperNotice: ""
 
     // Raw failure text of the last run, per item key, alongside the short
@@ -1683,6 +1689,18 @@ Item {
     Process {
         id: helperProcess
 
+        onStarted: engine._helperStarted = true
+        // A command that is not there never starts and never exits either,
+        // which left the run on "Downloading" for good
+        onRunningChanged: {
+            if (running || engine._helperStarted || !engine.running || engine._dnfDone)
+                return;
+            engine._helperError = Tr.t("the package helper could not start");
+            engine._helperExitNote = "could not start " + command[0];
+            engine._systemPassOk = false;
+            engine._verifyDaemonPass();
+        }
+
         stdout: SplitParser {
             onRead: line => engine._onHelperEvent(line)
         }
@@ -1692,6 +1710,18 @@ Item {
         }
 
         onExited: (exitCode, exitStatus) => {
+            // The run this belonged to was cancelled. One asked for since
+            // has been waiting for it.
+            if (engine._abandoned) {
+                engine._abandoned = false;
+                DMSService.sysupdateRefresh(true, null);
+                Backend.refreshPending();
+                const next = engine._afterAbandoned;
+                engine._afterAbandoned = null;
+                if (next)
+                    Qt.callLater(() => engine.start(next));
+                return;
+            }
             if (!engine.running || engine._dnfDone)
                 return;
             engine._systemPassOk = exitCode === 0 && exitStatus === 0;
@@ -1726,7 +1756,8 @@ Item {
         _helperStderr = "";
         _helperExitNote = "";
         _helperSawPlan = false;
-        _zyppResult = null;
+        _nativeResult = null;
+        _helperStarted = false;
         // pkexec asks before the helper says anything, and its prompt cannot
         // say why; until the helper's first event, the window does. With
         // "Authorise with sudo" on, the helper says itself when it hands over
@@ -1761,6 +1792,13 @@ Item {
         try {
             event = JSON.parse(line);
         } catch (e) {
+            return;
+        }
+        // The rows of a cancelled run are history, but what its helper still
+        // puts in the next boot is not
+        if (_abandoned) {
+            if (event.event === "done")
+                Backend.noteNativeResult(event);
             return;
         }
         const key = _dnfNameToKey[event.name] || "";
@@ -1902,10 +1940,8 @@ Item {
             // A nothing-to-do ending means the helper ran fine but resolved
             // no work — that must not read as "could not start"; the
             // per-package verification supplies the honest per-row outcome.
-            if (Backend.zypper) {
-                _zyppResult = event;
-                Backend.noteNativeResult(event);
-            }
+            _nativeResult = event;
+            Backend.noteNativeResult(event);
             if (event.nothingToDo === true || (Backend.zypper && event.ok))
                 _helperSawPlan = true;
             break;
@@ -2075,9 +2111,11 @@ Item {
 
     function cancel() {
         _deferredOpts = null;
+        _afterAbandoned = null;
         daemonRetryTimer.stop();
         if (!running)
             return;
+        _abandoned = helperProcess.running;
         // The helper pass runs as root — we cannot signal it, and aborting
         // an rpm transaction midway would be worse than finishing it. Its
         // late exit is ignored via the running guard; only daemon passes
@@ -2139,7 +2177,7 @@ Item {
     function _startVerification() {
         // A pending snapshot is not in the live RPM database, even after
         // the Flatpak and firmware passes have finished.
-        if (Backend.transactional)
+        if (Backend.stagedActivation)
             return false;
         const states = Object.assign({}, itemStates);
         const bases = [];
@@ -2478,8 +2516,8 @@ Item {
     }
 
     function _verifyDaemonPass() {
-        if (Backend.transactional || (Backend.zypper && (!_systemPassOk || !_zyppResult || !_zyppResult.ok))) {
-            _verifyZypperResult();
+        if (Backend.stagedActivation || (Backend.zypper && (!_systemPassOk || !_nativeResult || !_nativeResult.ok))) {
+            _verifyNativeResult();
             return;
         }
         const map = _daemonKind === "shell" ? _shellNameToKey : _dnfNameToKey;
@@ -2496,8 +2534,11 @@ Item {
         verifyProcess.running = true;
     }
 
-    function _verifyZypperResult() {
-        const result = _zyppResult || {};
+    // By the helper's own account rather than the running RPM database, which
+    // a staged change never reaches. On an atomic Fedora the one row is the
+    // image, a name RPM does not know at all.
+    function _verifyNativeResult() {
+        const result = _nativeResult || {};
         const success = _systemPassOk && result.ok;
         const changes = (result.pending || {}).changes || {};
         let count = 0;

@@ -9,6 +9,14 @@ in-app when the plugin offers its own update.
   and press Run, only the app stays on screen. (#74)
 - **An AppImage you ran first can still be installed.** The window offered to
   replace the file with itself. (#74)
+- **openSUSE Leap 16.1.** Install, remove and update packages, also on the
+  transactional variant. Experimental. (#75, thanks @daym)
+- **System updates on Atomic Fedora are reported correctly.** A finished one
+  was shown as failed, without asking for the restart it needs.
+- **See what the next restart changes.** On Atomic Fedora and transactional
+  Leap, also when it was prepared elsewhere.
+- **One app that cannot be installed no longer blocks a whole app list.**
+- **Updates start only after a cancelled one has finished its work.**
 
 ## 2.8.1 — 2026-12-24
 

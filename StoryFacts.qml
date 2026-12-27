@@ -31,9 +31,8 @@ QtObject {
         const id = Backend.pendingSnapshot.default;
         return !reviewing || (edition && edition.snapshot === id) ? id : "";
     }
-    readonly property bool systemRestartPending: !!snapshot || (!reviewing && !simulated
-        && (Backend.liveRebootNeeded || (Backend.ostree && !!(widgetRoot && widgetRoot.rebootRecommended))))
-    readonly property string systemLabel: Tr.t("System packages") + (snapshot ? " (#" + snapshot + ")" : "")
+    readonly property bool systemRestartPending: !!snapshot || (!reviewing && !simulated && Backend.liveRebootNeeded)
+    readonly property string systemLabel: Tr.t("System packages") + (snapshot ? " (" + Backend.pendingName + ")" : "")
     readonly property string restartAdvice: systemLabel + " · " + Tr.t("A restart is needed")
 
     // A later snapshot can carry an earlier update, and need not carry
@@ -394,9 +393,7 @@ QtObject {
         const states = engine.itemStates || {};
         return (st.packages || []).some(name => {
             const item = states["system/" + name];
-            // rpm-ostree has no snapshot number here. Its restart flag is
-            // saved only when the last pass, perhaps a Flatpak, finishes.
-            return item && !item.nothingToDo && item.status !== "error" && (item.status !== "done" || Backend.ostree);
+            return item && !item.nothingToDo && item.status !== "error" && item.status !== "done";
         });
     }
 

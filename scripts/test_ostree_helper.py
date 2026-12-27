@@ -18,6 +18,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ostree_helper as oh
 
+# A staged run ends by reading the next deployment, which is tested last
+real_pending = oh.pending
+oh.pending = lambda: {"default": "next"}
+
 INSTALL_OUTPUT = """\
 Checking out tree 5a9f0e1... done
 Enabled rpm-md repositories: fedora updates copr:copr.fedorainfracloud.org:yalter:niri
@@ -148,6 +152,25 @@ oh.emit = lambda obj: events.append(obj)
 code = oh.run("downgrade", ["htop"], False)
 ok &= check("exit 1", code == 1)
 ok &= check("says why", any(e["event"] == "error" and "rollback" in e["message"] for e in events))
+
+print("what the next boot changes")
+IMAGE = "fedora:fedora/45/x86_64/silverblue"
+NOW = {"id": "f-aaa.0", "checksum": "aaa", "version": "45.1", "origin": IMAGE, "booted": True}
+NEXT = {"id": "f-bbb.0", "checksum": "bbb", "version": "45.2", "origin": IMAGE, "booted": False, "staged": True}
+DIFF = {"pkgdiff": [["htop", 0, {"NewPackage": ["htop", "3-1", "x86_64"]}],
+                    ["nano", 1, {"PreviousPackage": ["nano", "8-1", "x86_64"]}],
+                    ["vim", 2, {"PreviousPackage": ["vim", "1-1", "x86_64"], "NewPackage": ["vim", "2-1", "x86_64"]}]]}
+listed = [NEXT, NOW]
+oh._query = lambda *args: {"deployments": listed} if args[0] == "status" else DIFF
+found = real_pending()
+ok &= check("names the image as the update list does", found["changes"][IMAGE] == {"action": "upgrade", "versions": ["45.2"]})
+ok &= check("and every package", {n: c["action"] for n, c in found["changes"].items() if n != IMAGE}
+            == {"htop": "install", "nano": "remove", "vim": "upgrade"}, json.dumps(found))
+ok &= check("identifies and labels the deployment", (found["default"], found["label"]) == ("f-bbb.0", "45.2"))
+listed = [dict(NEXT, version="45.1"), NOW]
+ok &= check("a layered package is not an image update", IMAGE not in real_pending()["changes"])
+listed = [NOW, NEXT]
+ok &= check("nothing pending once the running one is next again", real_pending() == {})
 
 print()
 print("ALL OK" if ok else "FAILURES")

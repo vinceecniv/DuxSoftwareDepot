@@ -14,6 +14,7 @@ the same UI as a mutable one:
 Usage: ostree_helper.py [plan] <install|remove|upgrade|downgrade> <spec>...
        ostree_helper.py install --copr <owner/project> <spec>...
        ostree_helper.py selftest
+       ostree_helper.py pending          what the next boot changes (JSON)
 
 `--copr` adds that Copr before layering, so a package found by the Copr search
 costs one authorisation instead of two — the same option rpm_helper.py takes,
@@ -46,13 +47,14 @@ import shutil
 import subprocess
 import sys
 
+import outlive
+
 RPM_OSTREE = "rpm-ostree"
 ACTIONS = ("install", "remove", "upgrade", "downgrade")
 
 
 def emit(obj):
-    sys.stdout.write(json.dumps(obj) + "\n")
-    sys.stdout.flush()
+    outlive.emit(obj)
 
 
 # ── Reading rpm-ostree's running commentary ────────────────────────────────
@@ -186,6 +188,58 @@ def run_command(argv, reporter):
     return process.wait()
 
 
+# ── What the next boot changes ──────────────────────────────────────────────
+# rpm-ostree tells anyone, without root, which deployment boots next and how it
+# differs from the running one. That covers what was staged in a terminal or by
+# the automatic updates too, and a rollback or cleanup ends it by itself. The
+# same shape as transactional_update.record(), so the window needs one story
+# for both kinds of system.
+
+DIFF_ACTIONS = {0: "install", 1: "remove", 2: "upgrade", 3: "upgrade"}
+
+
+def _query(*args):
+    result = subprocess.run([RPM_OSTREE, *args], stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True, timeout=60)
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or "rpm-ostree %s failed" % args[0])
+    return json.loads(result.stdout)
+
+
+def image_name(deployment):
+    """What the update list calls the image: where it comes from."""
+    return deployment.get("container-image-reference") or deployment.get("origin") or "system"
+
+
+def pending():
+    """{active, default, label, changes}, or {} when the next boot is this one."""
+    deployments = _query("status", "--json").get("deployments") or []
+    booted = next((d for d in deployments if d.get("booted")), None)
+    if booted is None or deployments[0] is booted:
+        return {}
+    following = deployments[0]
+    changes = {}
+    if following.get("version") and following.get("version") != booted.get("version"):
+        changes[image_name(following)] = {"action": "upgrade", "versions": [following["version"]]}
+    diff = _query("db", "diff", "--format=json", booted["checksum"], following["checksum"])
+    for name, kind, detail in diff.get("pkgdiff") or []:
+        new = detail.get("NewPackage")
+        changes[name] = {"action": DIFF_ACTIONS.get(kind, "upgrade"),
+                         "versions": [new[1]] if new else []}
+    return {"active": booted["id"], "default": following["id"],
+            "label": following.get("version") or following["checksum"][:10], "changes": changes}
+
+
+def done(ok, specs, staged=False, **fields):
+    """The last event, with what the next boot changes when that is known."""
+    if ok and staged:
+        try:
+            fields["pending"] = pending()
+        except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+            emit({"event": "warning", "message": "cannot read the next deployment: %s" % exc})
+    emit({"event": "done", "ok": ok, "failed": [] if ok else list(specs), "staged": staged, **fields})
+
+
 def enable_copr(project):
     """Add the Copr this package lives in, inside the same authorisation.
 
@@ -223,6 +277,8 @@ def run(action, specs, dry_run=False, coprs=()):
         emit({"event": "error", "message": "rpm-ostree is not installed"})
         emit({"event": "done", "ok": False, "failed": list(specs)})
         return 1
+    if not dry_run:
+        outlive.the_caller()
 
     if action == "downgrade":
         # Per-package downgrade has no meaning here: the previous deployment
@@ -280,11 +336,11 @@ def run(action, specs, dry_run=False, coprs=()):
         emit({"event": "done", "ok": False, "failed": list(specs)})
         return 1
 
-    if not summary and action != "upgrade":
-        emit({"event": "done", "ok": True, "failed": [], "nothingToDo": True,
-              "staged": reporter.staged})
-        return 0
-    emit({"event": "done", "ok": True, "failed": [], "staged": reporter.staged})
+    # "No upgrade available" and "No change" end well without staging anything
+    if not reporter.staged:
+        done(True, specs, nothingToDo=True)
+    else:
+        done(True, specs, staged=True)
     return 0
 
 
@@ -302,6 +358,12 @@ def main():
     argv = sys.argv[1:]
     if len(argv) == 1 and argv[0] == "selftest":
         return selftest()
+    if argv == ["pending"]:
+        try:
+            print(json.dumps(pending()))
+        except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError):
+            print("{}")
+        return 0
     dry_run = bool(argv) and argv[0] == "plan"
     if dry_run:
         argv = argv[1:]

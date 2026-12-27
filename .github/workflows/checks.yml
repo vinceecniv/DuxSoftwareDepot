@@ -42,6 +42,9 @@ jobs:
       - name: Reconciling the action log against install times
         run: python3 scripts/test_reconcile.py
 
+      - name: Transactions outlive the window
+        run: python3 scripts/test_outlive.py
+
       - name: The rpm-ostree backend
         run: python3 scripts/test_ostree_helper.py
 

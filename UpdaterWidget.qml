@@ -692,7 +692,7 @@ PluginComponent {
                 if (seen.has(key))
                     continue;
                 seen.add(key);
-                if (!Backend.replaying && Backend.transactional && key.indexOf("system/") === 0) {
+                if (!Backend.replaying && Backend.stagedActivation && key.indexOf("system/") === 0) {
                     const change = Backend.pendingChange(store.stripArch(pkg.name));
                     if (change && (change.action === "remove" || Backend.stagedVersion(change, pkg.toVersion)))
                         continue;
@@ -1888,7 +1888,7 @@ PluginComponent {
         // A snapshot can be ready before the Flatpak or firmware pass ends.
         // Guard the action itself as well as the buttons: the island can
         // still deliver an action from a previous run.
-        readonly property bool rebootBlocked: _runActive || engine.deferred || updaterWindow.packageMutationBusy
+        readonly property bool rebootBlocked: _runActive || engine.deferred || engine.systemPassRunning || updaterWindow.packageMutationBusy
             || cleanupBusy !== "" || Backend.installingRequirement !== "" || Backend.replaying || staged
         property bool confirmReboot: false
         onRebootBlockedChanged: {
@@ -1910,8 +1910,8 @@ PluginComponent {
         }
 
         function _evaluateReboot() {
-            // On rpm-ostree the pattern matches every name. An AppImage or
-            // a plugin has a name too, but neither changes the deployment.
+            // An AppImage or a plugin has a name too, but neither is a
+            // package the system runs on.
             let needed = false;
             for (const item of engine.runItems || []) {
                 const state = engine.itemStates[item.key];
@@ -1935,16 +1935,7 @@ PluginComponent {
         // system that is every install and every removal, so the tabs say so
         // rather than each inventing its own way to explain it.
         function noteStagedChange() {
-            if (Backend.transactional) {
-                Backend.refreshPending();
-                return;
-            }
-            if (_bootId === "")
-                return;
-            PluginService.savePluginData("dankSoftwareDepot", "rebootFlag", {
-                bootId: _bootId,
-                recommended: true
-            });
+            Backend.refreshPending();
         }
 
         function dismissReboot() {
@@ -2460,7 +2451,7 @@ PluginComponent {
         property bool _reopenChecked: false
 
         function _shellArrivedThisRun() {
-            if (Backend.transactional)
+            if (Backend.stagedActivation)
                 return false;
             for (const ri of engine.runItems || []) {
                 const repo = ri.pkg.repo;

@@ -7332,9 +7332,8 @@ FloatingWindow {
                 // the row had left empty (#47)
                 Layout.preferredHeight: Math.max(windowUpdateAllButton.height, planRow.implicitHeight + Theme.spacingS * 2)
                 readonly property var plan: win.engine.previewPlan
-                // The dashboard shows the figures but not the reason a plan is missing.
-                readonly property bool warning: plan ? plan.removals > 0 : !!win.engine.previewWarning
-                visible: !win.engine.running && (plan ? !win.runDashboardShown : warning)
+                readonly property bool warning: plan !== null && plan.removals > 0
+                visible: !win.engine.running && plan !== null && !win.runDashboardShown
                 radius: Theme.cornerRadius
                 color: Theme.withAlpha(warning ? Theme.warning : Theme.surfaceVariantText, 0.08)
 
@@ -7359,7 +7358,7 @@ FloatingWindow {
                         text: {
                             const plan = win.engine.previewPlan;
                             if (!plan)
-                                return win.engine.previewWarning || "";
+                                return "";
                             const parts = [Tr.t("%1 packages").arg(plan.total), win.engine.formatBytes(plan.downloadBytes)];
                             if (plan.diskDeltaBytes > 0)
                                 parts.push(Tr.t("+%1 on disk").arg(win.engine.formatBytes(plan.diskDeltaBytes)));

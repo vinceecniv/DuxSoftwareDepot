@@ -7,6 +7,8 @@ in-app when the plugin offers its own update.
 
 - **Run closes the window.** When you open an AppImage from the file manager
   and press Run, only the app stays on screen. (#74)
+- **An AppImage you ran first can still be installed.** The window offered to
+  replace the file with itself. (#74)
 
 ## 2.8.1 — 2026-12-24
 

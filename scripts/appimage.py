@@ -1450,6 +1450,15 @@ def _match_installed(display, path, records):
     return None
 
 
+def _only_ran_here(record, src):
+    """Whether this listed app is the very file being looked at, known only by
+    a menu entry and outside the app folders. Many AppImages write that entry
+    themselves on their first start; replacing such a file with itself would
+    never bring it into the folder (#74)."""
+    return (record.get("managed") is False and _same_file(record.get("file", ""), src)
+            and not any(_same_file(os.path.dirname(record["file"]), d) for d in SCAN_DIRS))
+
+
 def run_inspect(path):
     src = os.path.expanduser(path)
     if not os.path.isfile(src):
@@ -1470,7 +1479,8 @@ def run_inspect(path):
     display = meta.get("desktopName") or stem
     records = load_records()
     known = records + scan_adhoc(records)
-    match = _match_installed(meta.get("desktopName", ""), src, known)
+    match = _match_installed(meta.get("desktopName", ""), src,
+                             [r for r in known if not _only_ran_here(r, src)])
     json.dump({
         "ok": True,
         "path": src,

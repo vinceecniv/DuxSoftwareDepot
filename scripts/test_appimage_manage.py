@@ -474,6 +474,21 @@ appimage.place(kept, HOME + "/Second/Kept.AppImage", True)
 os.rename = real_rename
 check("a move to another disk", (os.path.exists(kept), os.path.exists(HOME + "/Second/Kept.AppImage")), (False, True))
 
+print("An app that wrote its own menu entry when it was run (#74)")
+ran = put("Downloads/Solo-1.0.AppImage", image(entry=ENTRY.replace("Vito", "Solo")))
+own = os.path.join(appimage.DESKTOP_DIR, "org.solo.desktop")
+with open(own, "w") as f:
+    f.write('[Desktop Entry]\nType=Application\nName=Solo\nExec="%s" %%U\n' % ran)
+check("it is listed", ran in [r["file"] for r in appimage.scan_adhoc(appimage.load_records())], True)
+seen = run(appimage.run_inspect, ran)[0]
+check("but is offered to install, not to replace itself", (seen["name"], seen["installed"]), ("Solo", None))
+run(appimage.install_from, ran, "Solo")
+check("installing puts it in the folder", os.path.dirname(only("solo")["file"]), appimage.APP_DIR)
+check("the app's own entry and file are left alone", (os.path.exists(own), os.path.exists(ran)), (True, True))
+check("after that the same file replaces it", run(appimage.run_inspect, ran)[0]["installed"]["id"], "solo")
+loose = put(os.path.relpath(appimage.SCAN_DIRS[0], HOME) + "/Loose.AppImage", image(entry=ENTRY.replace("Vito", "Loose")))
+check("a file already in the folder still counts as there", run(appimage.run_inspect, loose)[0]["installed"]["id"], "loose")
+
 print("Removing")
 run(appimage.run_uninstall, "vito")
 trash = HOME + "/.local/share/Trash"

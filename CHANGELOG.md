@@ -3,7 +3,9 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
-## Unreleased
+## 2.9.0 — 2026-12-27
+
+Now also for openSUSE Leap, and system updates on Bazzite and Bluefin.
 
 - **Run closes the window.** When you open an AppImage from the file manager
   and press Run, only the app stays on screen. (#74)

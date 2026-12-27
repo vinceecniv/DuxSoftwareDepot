@@ -1,23 +1,23 @@
 # Package-helper event protocol
 
 The QML layer never scrapes package-manager output. Every transaction runs
-through a small privileged helper that talks to the package manager's
-*library* and reports newline-delimited JSON (NDJSON) events on stdout.
+through a small helper that uses the package manager's library or command
+line and reports newline-delimited JSON (NDJSON) events on stdout.
 These helpers implement the protocol today:
 
-| Helper | Library | Covers |
+| Helper | Interface | Covers |
 |---|---|---|
 | `scripts/rpm_helper.py` | libdnf5 (python3-libdnf5) | rpm install / remove / upgrade / downgrade / plan |
 | `scripts/dnf4_helper.py` | dnf 4 (python3-dnf) | the same, on RHEL and its rebuilds, which have no libdnf5; `rpm_helper.py` hands over to it |
 | `scripts/ostree_helper.py` | rpm-ostree (command line) | atomic Fedora: layering, removal and whole-deployment upgrades |
+| `scripts/zypper_helper.py` | Zypper XML and `transactional-update` | Leap 16.1: live and staged install, remove, selected and full update |
 | `scripts/apt_helper.py` | python-apt (python3-apt) | deb install / remove / upgrade / downgrade / plan |
 | `scripts/pacman_helper.py` | pyalpm | pacman install / remove / upgrade / plan (official repos only, no AUR) |
 | `scripts/flatpak_helper.py` | libflatpak (gi) | flatpak update / install (+ eol listing and removal) |
 
-`Backend.qml` picks the transaction helper from the detected distro
-family (`/etc/os-release`). The protocol is deliberately package-
-manager-agnostic — the QML layer needs no changes per backend. See
-[Porting inventory](#porting-inventory) for what lives outside it.
+`Backend.qml` uses `pkg_backend.py detect` to select the helper and activation
+mode together. Until detection succeeds, native package changes are disabled.
+See [Porting inventory](#porting-inventory) for the other backend interfaces.
 
 ## CLI contract
 
@@ -36,7 +36,10 @@ manager-agnostic — the QML layer needs no changes per backend. See
   *before* asking for a password: the helper runs under `pkexec`, which
   prompts when the process starts, so a plan produced inside the real run
   would arrive after the authentication it is meant to inform.
-- One pacman-only action: `sysupgrade [<name>...]` is `pacman -Su`, every
+- On [Leap 16.1](#opensuse-leap-161), `--mode=live` or `--mode=transactional`
+  comes before the action. `sysupgrade` requests a full update; the names
+  identify the displayed targets, **not** exclusions.
+- On pacman, `sysupgrade [<name>...]` is `pacman -Su`, every
   installed package the repositories have newer, except the names given —
   which here are the ones to leave alone, not the targets. The update run
   uses it on Arch: it refreshes the databases first, and they can know of
@@ -82,6 +85,7 @@ ignored by consumers (forward compatibility).
 |---|---|---|
 | `status` | `message` | Coarse state before the plan exists (`"repos"` = refreshing repo metadata; pacman `--via-sudo` handing over to the usual path: `"sudo-asks"`, `"stale-lock"`) |
 | `plan` | `ops: [{name, evr, action, downloadBytes, installBytes, fromEvr?}]`, `totalDownloadBytes`, `installDeltaBytes` | The resolved transaction — **the whole of it**, including packages the caller never asked for: dependencies pulled in, and anything the resolver decided to remove. `action` is a human string (`Install`, `Upgrade`, `Remove`, …); outbound-only ops have `downloadBytes: 0`. `installDeltaBytes` is the net disk change, incoming sizes minus outgoing. `fromEvr` (pacman) is the version installed now, where there is one |
+| `transaction` | `percent` | Overall progress when the tool does not report individual packages |
 | `op-start` | `name`, `phase`, `bytesTotal`? (download), `index`/`total`? (install/remove) | Work on one package begins in the given phase |
 | `progress` | `name`, `phase`, `percent`, download also: `bytesTransferred`, `bytesTotal`, `totalTransferred` | Per-package progress. `percent` is the package's own 0–100 |
 | `op-done` | `name`, `phase`, `totalTransferred`? | The package finished this phase |
@@ -89,7 +93,7 @@ ignored by consumers (forward compatibility).
 | `script` | `name` | A scriptlet/hook of that package is running |
 | `warning` | `message` | Non-fatal problem worth surfacing in logs |
 | `error` | `message` | Fatal problem (resolution, transaction). Followed by `done` |
-| `done` | `ok`, `failed: [spec]`, `nothingToDo`?, `staged`? | Always the final event. `staged: true` means the transaction succeeded but changed the *next* boot rather than the running system — an image-based helper's answer, and the UI says so instead of claiming the package is in use |
+| `done` | `ok`, `failed: [spec]`, `nothingToDo`?, `staged`?, `pending`?, `needsReboot`?, `previewUnavailable`? | Always the final event. `staged: true` means the change takes effect on the next boot. `needsReboot` alone means a live change needs a restart. |
 
 Phases: `download`, `install`, `remove`. Package managers without a
 distinct download phase simply never emit it.
@@ -109,6 +113,44 @@ distinct download phase simply never emit it.
   download phase, never during install/remove.
 - Emitting `progress` at most on integer-percent changes keeps event
   volume bounded.
+
+## openSUSE Leap 16.1
+
+```
+zypper_helper.py [plan] --mode=live|transactional install|remove|upgrade|sysupgrade NAME...
+zypper_helper.py selftest
+zypper_helper.py pending
+```
+
+The helper checks the release, tools and root mount again before a write.
+All four actions require a nonempty list of RPM names. `upgrade` updates only
+named targets. A single-row request or any exclusions keep the request named.
+`sysupgrade` runs `zypper update` on live Leap. On transactional Leap it passes
+no package command to `transactional-update`, so the system selects the update
+method. Neither mode delegates shell packages to the daemon.
+
+`plan` never asks for root, refreshes repositories or creates a snapshot.
+If the solver needs root, the default snapshot is not active, or the update
+method depends on transactional policy, the helper emits `warning` and
+`done` with `previewUnavailable: true` instead of an empty `plan`.
+
+Live updates use the running RPM database for verification. For all staged
+writes, Dux passes `--continue` without a snapshot number. `transactional-update`
+selects the current default, including one set by a timer or rollback.
+A staged change must produce a new Btrfs default that matches the ID reported by
+`transactional-update`. The helper compares its RPM database with the active
+one, including all versions of multiversion packages. For example, `done`
+can include:
+
+```json
+{"event":"done","ok":true,"failed":[],"staged":true,"pending":{"active":"200","default":"201","changes":{"foo":{"action":"upgrade","versions":["2-1"]}}}}
+```
+
+The root helper saves `pending` in `/run/dux-software-depot-zypper.json`.
+The unprivileged `pending` query returns that object or `{}` as a single JSON
+value, not an event stream. On systems where only root can read the default
+snapshot, this is a last-known result. The record keeps the reboot notice
+across shell restarts. It expires on reboot and is never needed for writes.
 
 ## Porting inventory
 

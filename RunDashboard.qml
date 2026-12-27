@@ -31,6 +31,8 @@ Item {
         preparing: dash.preparing
         live: dash.live
         settling: dash.settling
+        edition: dash.edition
+        reviewing: dash.reviewing
     }
 
     property var engine: null
@@ -546,7 +548,7 @@ Item {
     // Seconds between two of those samples
     readonly property real rateStep: live || settling ? (engine.runRateStep || 0.5) : (edition ? (edition.rateStep || 0.5) : 0.5)
     readonly property var phaseLog: live || settling ? (engine.runPhaseLog || []) : (edition ? (edition.phases || []) : [])
-    readonly property var afterChecks: (!live && edition && edition.after) ? (edition.after.checks || []) : []
+    readonly property var afterChecks: facts.afterChecks
     // The kernel's story, which has its own card holding its notes: at
     // rest too, where it says what the last run did to the kernel
     readonly property var kernelStory: {
@@ -691,12 +693,14 @@ Item {
             out.push(Tr.t("A new major version: from %1 to %2.").arg(from).arg(to));
         else if (from && to)
             out.push(Tr.t("From %1 to %2.").arg(from).arg(to));
+        // The release notes can name CVEs without a distribution advisory
+        // to give their severity.
         const n = cvesOf(st);
-        if (n > 0)
+        if (n > 0 && f.advisory)
             out.push(n === 1 ? Tr.t("It fixes a known vulnerability, rated %1.").arg(severityLabel(f.advisory.severity || "")) : Tr.t("It fixes %1 known vulnerabilities, rated %2.").arg(n).arg(severityLabel(f.advisory.severity || "")));
         else if (n === 0)
             out.push(Tr.t("The distribution marks it as a security update, rated %1.").arg(severityLabel(f.advisory.severity || "")));
-        if (f.role === "kernel")
+        if (f.role === "kernel" && (!Backend.transactional || facts.willStage(st) || facts.awaitingBoot(st)))
             out.push(Tr.t("The new kernel is used after a restart."));
         else if (f.role === "desktop")
             out.push(Tr.t("It is part of your desktop."));
@@ -763,6 +767,8 @@ Item {
         const f = st.facts || ({});
         if (f.failed > 0 && !pending && !live)
             return f.failedAll ? Tr.t("It was not installed.") : Tr.t("Part of it was not installed.");
+        if (facts.awaitingBoot(st))
+            return Tr.t("Restart to start using it.");
         const n = cvesOf(st);
         if (n > 0)
             return n === 1 ? Tr.t("It fixes a known vulnerability.") : Tr.t("It fixes %1 known vulnerabilities.").arg(n);
@@ -929,6 +935,8 @@ Item {
             return Tr.t("Checking for updates…");
         if (SystemUpdateService.hasError)
             return Tr.t("Check failed");
+        if (facts.snapshot)
+            return facts.restartAdvice;
         const parts = [];
         if (host && host.lastUpdateUnix > 0)
             parts.push(Tr.t("updated %1").arg(when(host.lastUpdateUnix)));
@@ -998,7 +1006,7 @@ Item {
     // (looked up again: a restart or a reboot since settles them)
     readonly property var lastStale: {
         const ed = pending && widgetRoot ? widgetRoot.latestEdition : null;
-        return ed && ed.after ? (ed.after.checks || []).filter(c => c.kind === "stale" && c.role !== "desktop" && (c.pids || []).length > 0).map(c => {
+        return ed && ed.after ? facts.applicableChecks(ed).filter(c => c.kind === "stale" && c.role !== "desktop" && (c.pids || []).length > 0).map(c => {
             const st = (ed.stories || []).find(x => x.id === c.story) || {};
             return {
                 id: c.story,
@@ -1013,7 +1021,7 @@ Item {
     // shown apart from what these updates will ask
     readonly property var carried: {
         const out = [];
-        if (pending && widgetRoot && widgetRoot.rebootRecommended === true)
+        if (pending && !facts.systemRestartPending && !facts.simulated && widgetRoot && widgetRoot.rebootRecommended === true)
             out.push({ kind: "reboot", text: Tr.t("Restart the computer to finish the last run") });
         for (const c of aliveStale)
             out.push(Object.assign({ kind: "stale", text: Tr.t("%1 still runs its old version").arg(c.name) }, c));
@@ -1051,6 +1059,8 @@ Item {
         const names = sec.map(st => st.name + (cvesOf(st) > 0 ? " (" + cvesOf(st) + ")" : "")).join(", ");
         if (sec.length === 0)
             return { value: Tr.t("none"), label: Tr.t("security"), hint: Tr.t("No security fixes in these updates.") };
+        if (sec.some(st => facts.awaitingBoot(st)))
+            return { value: String(sec.length), label: Tr.t("security updates"), hint: names };
         if (live)
             return { value: n > 0 ? closedCves + " / " + n : String(sec.length), label: n > 0 ? Tr.t("vulnerabilities closed") : Tr.t("security updates"), hint: names };
         if (pending)
@@ -1083,6 +1093,8 @@ Item {
         return { value: shown || "—", hint: lines.length ? lines.join("\n") : Tr.t("Nothing that runs here or that you use.") };
     }
     function tileAfter() {
+        if (facts.snapshot)
+            return { value: Tr.t("restart"), label: facts.systemLabel, hint: Tr.t("Restart the computer to finish.") };
         if (checked) {
             const reboot = afterChecks.find(c => c.kind === "reboot");
             const stale = afterChecks.filter(c => c.kind === "stale");
@@ -1577,9 +1589,9 @@ Item {
                             anchors.centerIn: parent
                             anchors.verticalCenterOffset: -8
                             visible: dash.resting && !dash.checkShown && !(ringHover.hovered && dash.ringAction !== "")
-                            name: "check"
+                            name: facts.snapshot ? "restart_alt" : "check"
                             size: 34
-                            color: Theme.surfaceVariantText
+                            color: facts.snapshot ? Theme.warning : Theme.surfaceVariantText
                         }
 
                         Column {
@@ -1597,7 +1609,7 @@ Item {
                             StyledText {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 topPadding: dash.resting && !dash.checkShown ? 34 : 0
-                                text: dash.live ? dash.estText : dash.checkShown ? Math.round((dash.host ? dash.host.checkFraction || 0 : 0) * 100) + "%" : dash.pending || dash.preparing ? (dash.pendingCount === 1 ? Tr.t("update") : Tr.t("updates")) : dash.resting ? Tr.t("up to date") : (dash.edition && dash.failedTotal > 0 ? Tr.t("with failures") : Tr.t("updated"))
+                                text: dash.live ? dash.estText : dash.checkShown ? Math.round((dash.host ? dash.host.checkFraction || 0 : 0) * 100) + "%" : dash.pending || dash.preparing ? (dash.pendingCount === 1 ? Tr.t("update") : Tr.t("updates")) : dash.resting ? (facts.snapshot ? Tr.t("restart") : Tr.t("up to date")) : (dash.edition && dash.failedTotal > 0 ? Tr.t("with failures") : Tr.t("updated"))
                                 font.pixelSize: Theme.fontSizeSmall - 1
                                 color: Theme.surfaceVariantText
                             }
@@ -1978,9 +1990,12 @@ Item {
                     text: {
                         const out = [];
                         out.push(kernelPanel.newSeries ? Tr.t("A new kernel series, %1: new drivers and features, besides the fixes.").arg(kernelPanel.series) : Tr.t("A maintenance release in the %1 series: fixes, no new features.").arg(kernelPanel.series));
-                        if (kernelPanel.st && dash.cvesOf(kernelPanel.st) > 0)
+                        if (kernelPanel.st && kernelPanel.st.facts.advisory && dash.cvesOf(kernelPanel.st) > 0)
                             out.push(Tr.t("It fixes %1 known vulnerabilities, rated %2.").arg(dash.cvesOf(kernelPanel.st)).arg(dash.severityLabel(kernelPanel.st.facts.advisory.severity || "")));
-                        if (kernelPanel.reboot)
+                        if (Backend.transactional && kernelPanel.st) {
+                            if (facts.willStage(kernelPanel.st) || facts.awaitingBoot(kernelPanel.st))
+                                out.push(Tr.t("The new kernel is used after a restart."));
+                        } else if (kernelPanel.reboot)
                             out.push(kernelPanel.reboot.needed ? Tr.t("Restart to start using it.") : Tr.t("It is in use."));
                         else if (kernelPanel.running)
                             out.push(Tr.t("This system runs %1 now; the new kernel is used after a restart.").arg(kernelPanel.running));
@@ -2257,7 +2272,8 @@ Item {
                                     readonly property var adv: modelData.facts.advisory || ({})
                                     // CVEs the notes name, for a story without an advisory
                                     readonly property int cves: dash.cvesOf(modelData)
-                                    readonly property bool fixed: dash.storyState(modelData) === "done"
+                                    readonly property bool staged: facts.awaitingBoot(modelData)
+                                    readonly property bool fixed: !staged && dash.storyState(modelData) === "done"
                                     width: secList.width
                                     implicitHeight: advCol.implicitHeight + Theme.spacingS * 2
                                     radius: Theme.cornerRadius / 2
@@ -2274,10 +2290,10 @@ Item {
                                             Layout.preferredWidth: 24
                                             Layout.preferredHeight: 24
                                             radius: 7
-                                            color: advRow.fixed ? Theme.success : dash.severityColor(advRow.adv.severity)
+                                            color: advRow.staged ? Theme.warning : (advRow.fixed ? Theme.success : dash.severityColor(advRow.adv.severity))
                                             DIcon {
                                                 anchors.centerIn: parent
-                                                name: advRow.fixed ? "check" : dash.severityIcon(advRow.adv.severity)
+                                                name: advRow.staged ? "restart_alt" : (advRow.fixed ? "check" : dash.severityIcon(advRow.adv.severity))
                                                 size: 16
                                                 color: Ui.onColor(parent.color)
                                             }
@@ -2302,10 +2318,10 @@ Item {
                                             }
                                         }
                                         StyledText {
-                                            text: advRow.fixed ? Tr.t("fixed") : (dash.live || dash.pending ? Tr.t("open") : Tr.t("not installed"))
+                                            text: advRow.staged ? Tr.t("takes effect after reboot") : (advRow.fixed ? Tr.t("fixed") : (dash.live || dash.pending ? Tr.t("open") : Tr.t("not installed")))
                                             font.pixelSize: Theme.fontSizeSmall - 1
                                             font.weight: Font.Medium
-                                            color: advRow.fixed ? Theme.success : dash.severityInk(advRow.adv.severity)
+                                            color: advRow.staged ? Theme.warning : (advRow.fixed ? Theme.success : dash.severityInk(advRow.adv.severity))
                                         }
                                     }
 
@@ -2407,6 +2423,7 @@ Item {
                                             visible: carry.modelData.kind === "reboot"
                                             buttonHeight: 26
                                             horizontalPadding: Theme.spacingM
+                                            enabled: dash.widgetRoot !== null && !dash.widgetRoot.rebootBlocked
                                             text: dash.widgetRoot && dash.widgetRoot.confirmReboot ? Tr.t("Press again to restart") : Tr.t("Restart")
                                             backgroundColor: Ui.buttonFill("filled", false)
                                             textColor: Ui.buttonInk("filled")
@@ -2591,6 +2608,8 @@ Item {
                                                     const c = act.modelData;
                                                     switch (c.kind) {
                                                     case "reboot":
+                                                        if (c.snapshot)
+                                                            return facts.systemLabel;
                                                         return c.needed ? Tr.t("Something the system runs on was updated.") : Tr.t("No kernel, core library or system service asks for it.");
                                                     case "service":
                                                         return c.restarted ? Tr.t("Restarted by itself at %1.").arg(new Date(c.at * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)) : Tr.t("It picks up the new version when it restarts, or at the next boot.");
@@ -2615,6 +2634,7 @@ Item {
                                             visible: act.modelData.kind === "reboot" && act.modelData.needed && dash.widgetRoot !== null
                                             buttonHeight: 26
                                             horizontalPadding: Theme.spacingM
+                                            enabled: dash.widgetRoot !== null && !dash.widgetRoot.rebootBlocked
                                             text: dash.widgetRoot && dash.widgetRoot.confirmReboot ? Tr.t("Press again to restart") : Tr.t("Restart")
                                             backgroundColor: Ui.buttonFill("filled", false)
                                             textColor: Ui.buttonInk("filled")

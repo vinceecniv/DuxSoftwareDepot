@@ -321,6 +321,8 @@
     "Search new software (%1 repos + Flathub)…": "Sök ny programvara (%1-förråd + Flathub)…",
     "Type to search %1 repos and Flathub": "Skriv för att söka i %1-förråd och Flathub",
     "Report an issue": "Rapportera ett problem",
+    "Cannot determine the system update mode. System package changes are disabled.": "Det går inte att avgöra hur systemet uppdateras. Ändringar av systempaket är inaktiverade.",
+    "You can browse %1 packages, but this version cannot install, remove or update them.": "Du kan bläddra bland %1-paket, men i den här versionen kan du inte installera, ta bort eller uppdatera dem.",
     "%1 support is experimental — please report anything that misbehaves.": "Stödet för %1 är experimentellt — rapportera allt som inte fungerar.",
     "Supports %1 packages, Flatpak, AppImage, Snap, Homebrew, Dux plugins and firmware.": "Stöder %1-paket, Flatpak, AppImage, Snap, Homebrew, Dux-tillägg och fast programvara.",
     "the package helper could not start": "pakethjälpen kunde inte starta",

@@ -26,15 +26,83 @@ Item {
         return component.createObject(backend, properties);
     }
 
-    // "dnf" (Fedora/RHEL family, default), "apt" (Debian/Ubuntu family),
-    // "pacman" (Arch family) or "ostree" (an atomic Fedora: Silverblue,
-    // Kinoite, Bazzite, Bluefin — rpm packages, but no rpm transactions)
-    property string backendId: "dnf"
+    // Publish the backend and its mode together. Until detection finishes,
+    // neither a native helper nor the daemon may change system packages.
+    property var systemInfo: ({})
+    readonly property bool ostree: systemInfo.mode === "ostree"
+    readonly property bool transactional: systemInfo.mode === "transactional"
+    readonly property bool stagedActivation: ostree || transactional
+    readonly property string backendId: ostree ? "ostree" : (systemInfo.backend || "")
+    readonly property bool zypper: backendId === "zypper"
+    readonly property bool nativeChanges: zypper ? systemInfo.zyppWrites === true && (transactional || systemInfo.mode === "live") : ostree || systemInfo.mode === "live"
+    readonly property bool canBootstrap: nativeChanges && !zypper
 
-    // An atomic system is not a mutable one with a read-only /usr. Nothing
-    // installs into the running system; rpm-ostree writes the next boot, and
-    // several things below are different because of it rather than despite it.
-    readonly property bool atomic: backendId === "ostree"
+    // This describes a verified next boot, not the current RPM inventory.
+    property var pendingSnapshot: ({})
+    readonly property bool hasPendingSnapshot: transactional && !replaying && !!pendingSnapshot.default
+    readonly property string snapshotNotice: hasPendingSnapshot ? Tr.t("A restart is needed") + " (#" + pendingSnapshot.default + ")" : ""
+    property bool liveRebootNeeded: false
+
+    function pendingChange(name) {
+        return hasPendingSnapshot && pendingSnapshot.changes ? pendingSnapshot.changes[name] : null;
+    }
+
+    function pendingLabel(name) {
+        const change = pendingChange(name);
+        if (!change)
+            return "";
+        const verb = change.action === "install" ? Tr.t("Install") : change.action === "remove" ? Tr.t("Remove") : Tr.t("Update");
+        return verb + ": " + name;
+    }
+
+    function stagedVersion(change, version) {
+        const want = (version || "").replace(/^\d+:/, "");
+        return !!change && (change.versions || []).some(v => !want || Ui.compareVersions(v.replace(/^\d+:/, ""), want) >= 0);
+    }
+
+    function noteNativeResult(event) {
+        if (!zypper || replaying)
+            return;
+        if (transactional && event.staged && event.pending)
+            pendingSnapshot = event.pending;
+        else if (!transactional && event.needsReboot)
+            liveRebootNeeded = true;
+    }
+
+    function refreshPending() {
+        if (transactional && packageHelper && !snapshotProbe.running && !replaying) {
+            snapshotProbe.previous = pendingSnapshot;
+            snapshotProbe.command = [python, packageHelper, "pending"];
+            snapshotProbe.running = true;
+        }
+    }
+
+    Process {
+        id: snapshotProbe
+        property var previous: null
+        stdout: StdioCollector {
+            onStreamFinished: {
+                // A transaction may have reported a newer default during this check.
+                if (backend.pendingSnapshot !== snapshotProbe.previous)
+                    return;
+                try {
+                    backend.pendingSnapshot = JSON.parse(text);
+                } catch (e) {
+                }
+            }
+        }
+    }
+
+    function canInstallSource(source) {
+        if (source.kind === "copr")
+            return hasCopr;
+        if (source.kind !== "dnf")
+            return true;
+        if (!nativeChanges || !zypper)
+            return nativeChanges;
+        const change = pendingChange(source.ref);
+        return (!source.family || source.family === "zypper") && (!change || change.action === "remove");
+    }
 
     // The interpreter every helper runs under.
     //
@@ -55,12 +123,17 @@ Item {
                 const found = (text || "").trim();
                 if (found !== "")
                     backend.python = found;
+                systemProbe.command = [backend.python, backend.metadataHelper, "detect"];
+                systemProbe.running = true;
             }
         }
     }
 
     // Transaction helper implementing the NDJSON event protocol
-    readonly property string packageHelper: Qt.resolvedUrl("scripts/" + (backendId === "apt" ? "apt_helper.py" : (backendId === "pacman" ? "pacman_helper.py" : (atomic ? "ostree_helper.py" : "rpm_helper.py")))).toString().replace("file://", "")
+    readonly property string packageHelper: {
+        const helper = ({ apt: "apt_helper.py", pacman: "pacman_helper.py", ostree: "ostree_helper.py", dnf: "rpm_helper.py", zypper: "zypper_helper.py" })[backendId];
+        return nativeChanges && helper ? Qt.resolvedUrl("scripts/" + helper).toString().replace("file://", "") : "";
+    }
 
     // ── How a privileged command is authorised ──────────────────────────────
     // pkexec by default: it asks polkit, the DMS agent draws the prompt, and
@@ -327,11 +400,21 @@ Item {
         }
     }
 
+    function supportsAction(action) {
+        return nativeChanges && packageHelper !== "" && (!zypper || ["install", "remove", "upgrade", "sysupgrade"].includes(action));
+    }
+
+    function helperArgs(action, specs) {
+        return (zypper ? ["--mode=" + systemInfo.mode, action] : [action]).concat(specs);
+    }
+
     // Command for a privileged helper transaction
     function helperCommand(action, specs) {
+        if (!supportsAction(action))
+            return ["false"];
         if (backendId === "pacman")
             return _pacmanCommand(action, specs);
-        return privileged([python, packageHelper, action].concat(specs));
+        return privileged([python, packageHelper].concat(helperArgs(action, specs)));
     }
 
     // With "Authorise with sudo" on, a pacman system first tries a narrower
@@ -400,12 +483,16 @@ Item {
     // one transaction, so one password. Both Fedora helpers take it: layering
     // a Copr package on an atomic system is the same two steps.
     function coprInstallCommand(project, specs) {
+        if (!hasCopr)
+            return ["false"];
         return privileged([python, packageHelper, "install", "--copr", project].concat(specs));
     }
 
     // Several packages in one transaction, with the Copr projects some of them
     // need, for a list of apps: one authorisation for all of it.
     function listInstallCommand(projects, specs) {
+        if (!nativeChanges || (projects.length && !hasCopr))
+            return ["false"];
         if (projects.length === 0)
             return helperCommand("install", specs);
         const args = [];
@@ -417,7 +504,7 @@ Item {
     // Which updates are security fixes. Only the dnf family ships updateinfo
     // in a form we can read locally; elsewhere the answer is "unknown", which
     // the UI shows as no chip rather than as a reassuring absence.
-    readonly property bool hasAdvisories: backendId === "dnf"
+    readonly property bool hasAdvisories: nativeChanges && backendId === "dnf"
 
     function advisoryCommand(names) {
         return [python, packageHelper, "advisories"].concat(names);
@@ -426,7 +513,9 @@ Item {
     // The same transaction, resolved but not run: no root, no changes, so
     // the consequences can be shown before the password is asked for.
     function planCommand(action, specs) {
-        return [python, packageHelper, "plan", action].concat(specs);
+        if (!supportsAction(action))
+            return ["false"];
+        return [python, packageHelper, "plan"].concat(helperArgs(action, specs));
     }
 
     // ── Helper readiness ────────────────────────────────────────────────────
@@ -447,24 +536,14 @@ Item {
     // line, which every image has, rather than bindings it might not.
     // RHEL and its rebuilds have no libdnf5 at all; the helper hands over to
     // dnf 4 there, whose bindings are python3-dnf (#27).
-    readonly property string packageHelperRequirement: backendId === "apt" ? "python3-apt" : (backendId === "pacman" ? "pyalpm" : (atomic ? "rpm-ostree" : (rhelFamily ? "python3-dnf" : "python3-libdnf5")))
+    readonly property string packageHelperRequirement: !nativeChanges ? "" : zypper ? (transactional ? "transactional-update" : "zypper") : backendId === "apt" ? "python3-apt" : (backendId === "pacman" ? "pyalpm" : (ostree ? "rpm-ostree" : (rhelFamily ? "python3-dnf" : "python3-libdnf5")))
 
-    // A check asked for while one is running is a check with a *different*
-    // answer, because the only thing that changes it is which backend this
-    // is, and that is settled a moment after startup: backendId starts at
-    // "dnf" and /etc/os-release corrects it. Dropping the second request left
-    // an Arch machine holding the verdict of the dnf helper — a banner headed
-    // "pyalpm could not be loaded" over a line about python3-libdnf5, on a
-    // system with pyalpm installed (#11). It sat there until the Install
-    // button happened to ask again.
-    //
-    // Also reached on atomic Fedora, where /run/ostree-booted moves the same
-    // property, and on a slow first boot, which is why it was reported as
-    // happening only then: with a warm page cache os-release usually wins the
-    // race.
+    // A requirement install may finish while an earlier check is in flight.
     property bool _selftestStale: false
 
     function checkPackageHelper() {
+        if (!packageHelper)
+            return;
         if (selftestProcess.running) {
             _selftestStale = true;
             return;
@@ -476,9 +555,7 @@ Item {
         selftestProcess.running = true;
     }
 
-    onBackendIdChanged: checkRequirements()
     Component.onCompleted: {
-        checkRequirements();
         // Cheap, and it means the first thing that asks for the list — the
         // settings panel, or the IPC entry point — has an answer rather than
         // starting a process and returning before it finishes.
@@ -529,8 +606,8 @@ Item {
     // Without a cause both are named: one of the two is usually already
     // there, and installing the pair is what fixes it either way.
     readonly property string flatpakRequirement: {
-        const bindings = backendId === "apt" ? "python3-gi" : (backendId === "pacman" ? "python-gobject" : "python3-gobject-base");
-        const typelib = backendId === "apt" ? "gir1.2-flatpak-1.0" : (backendId === "pacman" ? "flatpak" : "flatpak-libs");
+        const bindings = zypper ? "python3-gobject" : backendId === "apt" ? "python3-gi" : (backendId === "pacman" ? "python-gobject" : "python3-gobject-base");
+        const typelib = zypper ? "typelib-1_0-Flatpak-1_0" : backendId === "apt" ? "gir1.2-flatpak-1.0" : (backendId === "pacman" ? "flatpak" : "flatpak-libs");
         if (flatpakHelperCause === "bindings")
             return bindings;
         if (flatpakHelperCause === "typelib")
@@ -694,7 +771,7 @@ Item {
                 package: flatpakRequirement,
                 detail: flatpakHelperError
             });
-        if (appstreamMissing)
+        if (appstreamMissing && canBootstrap)
             missing.push({
                 id: "appstream",
                 blocking: false,
@@ -710,6 +787,8 @@ Item {
     // manager's command line directly. The only place in the plugin that does.
 
     function _installWords(pkg) {
+        if (!canBootstrap)
+            return [];
         // A requirement can name more than one package — the Flatpak bindings
         // are two on Debian — so the string is a list, not an argument
         const names = String(pkg).split(/\s+/).filter(n => n !== "");
@@ -719,13 +798,13 @@ Item {
             return ["pacman", "-S", "--needed", "--noconfirm"].concat(names);
         // Layered, and in effect after the next boot — there is no other way
         // to add a package to an atomic system
-        if (atomic)
+        if (ostree)
             return ["rpm-ostree", "install", "--idempotent"].concat(names);
         return ["dnf", "install", "-y"].concat(names);
     }
 
     function installHintFor(pkg) {
-        return "sudo " + _installWords(pkg).join(" ");
+        return canBootstrap ? "sudo " + _installWords(pkg).join(" ") : "";
     }
 
     // id of the requirement being installed, "" when idle
@@ -746,7 +825,7 @@ Item {
     signal requirementInstalled(string pkg, bool ok, string detail)
 
     function installRequirement(id, pkg) {
-        if (installingRequirement !== "")
+        if (!canBootstrap || installingRequirement !== "")
             return;
         requirementInstallError = "";
         installingRequirement = id;
@@ -826,13 +905,15 @@ Item {
     // Emptying the download cache is a plain package-manager chore with no
     // transaction to report, so it does not go through the helper protocol
     function cleanCacheCommand() {
+        if (!nativeChanges || zypper)
+            return ["false"];
         if (backendId === "apt")
             return privileged(["apt-get", "clean"]);
         if (backendId === "pacman")
             return privileged(["pacman", "-Scc"]);
         // rpm-ostree keeps its own caches: -m the rpm-md metadata, -p a
         // deployment staged but not booted into
-        if (atomic)
+        if (ostree)
             return privileged(["rpm-ostree", "cleanup", "-m"]);
         return privileged(["dnf", "clean", "packages"]);
     }
@@ -868,7 +949,7 @@ Item {
             return [python, metadataHelper, "versions", name];
         // An atomic image has no dnf to ask, and no per-package downgrade to
         // offer even if it answered: going back is the previous deployment
-        if (atomic)
+        if (ostree || zypper || !nativeChanges)
             return ["true"];
         return ["sh", "-c", "LC_ALL=C dnf -Cq repoquery --qf '%{version}-%{release}\\n' " + name + " 2>/dev/null | sort -uV"];
     }
@@ -877,7 +958,9 @@ Item {
     readonly property var rebootPackagePattern: {
         // Every change is staged for the next boot here, so every change is
         // one the reboot notice is about
-        if (atomic)
+        if (zypper)
+            return /$^/; // Zypper reports restart requirements; no package-name heuristic.
+        if (stagedActivation)
             return /./;
         if (backendId === "apt")
             return /^(linux-image|linux-firmware|systemd|libc6|dbus|mesa|grub|shim|intel-microcode|amd64-microcode|nvidia)/;
@@ -887,7 +970,8 @@ Item {
     }
 
     // Human label of the system package source ("Install from %1")
-    readonly property string systemRepoLabel: backendId === "apt" ? "Debian" : (backendId === "pacman" ? "Arch" : (atomic ? "Fedora Atomic" : "Fedora"))
+    readonly property string systemRepoLabel: zypper ? (transactional ? "openSUSE (transactional)" : "openSUSE")
+        : ({ apt: "Debian", pacman: "Arch", ostree: "Fedora Atomic", dnf: "Fedora" })[backendId] || ""
 
     // ── Software sources ────────────────────────────────────────────────────
     // Which repositories exist, and the few changes worth offering from a UI.
@@ -900,6 +984,8 @@ Item {
     }
 
     function repoAdminCommand(args) {
+        if ((!nativeChanges || zypper) && args[0] !== "flatpak-remove")
+            return ["false"];
         return privileged([python, repoHelper].concat(args));
     }
 
@@ -919,10 +1005,10 @@ Item {
     // Bazzite, Ultramarine) has one. The rest of the dnf family are RHEL and
     // its rebuilds, which name Fedora in ID_LIKE without being it, and would
     // be offered a search that cannot answer.
-    property bool fedoraFamily: false
+    readonly property bool fedoraFamily: systemInfo.fedora === true
     // RHEL, CentOS Stream, Alma, Rocky: dnf 4 rather than dnf5
-    property bool rhelFamily: false
-    readonly property bool hasCopr: (backendId === "dnf" || atomic) && fedoraFamily
+    readonly property bool rhelFamily: systemInfo.rhel === true
+    readonly property bool hasCopr: nativeChanges && (backendId === "dnf" || ostree) && fedoraFamily
 
     // ── Launcher entry ──────────────────────────────────────────────────────
     // Enabling the plugin puts a widget in the bar; it cannot put an entry in
@@ -1130,41 +1216,18 @@ Item {
         }
     }
 
-    // ostree creates this file when the system booted from a deployment. It
-    // is the one answer that does not depend on what the image calls itself:
-    // Silverblue says ID=fedora, Bazzite says ID=bazzite, and an ordinary
-    // Fedora that happens to have rpm-ostree installed is not atomic at all.
-    property bool _ostreeBooted: false
-
-    FileView {
-        path: "/run/ostree-booted"
-
-        onLoaded: {
-            backend._ostreeBooted = true;
-            if (backend.backendId === "dnf")
-                backend.backendId = "ostree";
-        }
-
-        onLoadFailed: error => {
-            backend._ostreeBooted = false;
-        }
-    }
-
-    FileView {
-        path: "/etc/os-release"
-
-        onLoaded: {
-            const os = text();
-            if (/(^|\n)(ID|ID_LIKE)=.*(debian|ubuntu)/im.test(os))
-                backend.backendId = "apt";
-            else if (/(^|\n)(ID|ID_LIKE)=.*(arch|manjaro)/im.test(os))
-                backend.backendId = "pacman";
-            else if (backend._ostreeBooted)
-                backend.backendId = "ostree";
-            // RHEL and its rebuilds say ID_LIKE="rhel fedora", so naming
-            // Fedora is not enough to be one
-            backend.rhelFamily = /(^|\n)(ID|ID_LIKE)=.*(rhel|centos)/im.test(os);
-            backend.fedoraFamily = /(^|\n)(ID|ID_LIKE)=.*fedora/im.test(os) && !backend.rhelFamily;
+    Process {
+        id: systemProbe
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    backend.systemInfo = JSON.parse(text);
+                } catch (e) {
+                    backend.systemInfo = { mode: "unknown" };
+                }
+                Qt.callLater(backend.checkRequirements);
+                Qt.callLater(backend.refreshPending);
+            }
         }
     }
 }

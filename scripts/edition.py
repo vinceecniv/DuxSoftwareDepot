@@ -94,9 +94,14 @@ def appusage_path():
 
 
 def _run(cmd, timeout=30):
+    # With LC_ALL=C, rpm emitted invalid UTF-8 in changelogs for 444 of 1,922
+    # installed RPMs (over 20%) on one Leap 16.1 system. Request UTF-8 and
+    # replace any remaining bad bytes so one entry cannot hide all updates.
+    locale = "C.UTF-8" if cmd[0] == "rpm" else "C"
     try:
-        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                             timeout=timeout, env={**os.environ, "LC_ALL": "C"})
+        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True,
+                             encoding="utf-8", errors="replace", timeout=timeout,
+                             env={**os.environ, "LC_ALL": locale})
         return res.returncode, res.stdout
     except (OSError, subprocess.SubprocessError):
         return -1, ""
@@ -184,7 +189,7 @@ def source_names(names, be=None):
     out = {}
     if not names:
         return out
-    if be == "dnf":
+    if be in ("dnf", "zypper"):
         for start in range(0, len(names), 200):
             chunk = names[start:start + 200]
             code, text = _run(["rpm", "-q", "--qf", "%{NAME}\t%{SOURCERPM}\n"] + chunk)
@@ -329,7 +334,7 @@ def package_files(names, be=None):
     out = {n: [] for n in names}
     if not names:
         return out
-    if be == "dnf":
+    if be in ("dnf", "zypper"):
         # One query for all of them. `rpm -ql` per package was six seconds
         # of process spawning on a run of two hundred; this is under half.
         # %{=NAME} repeats the scalar inside the file iterator, so each line
@@ -583,7 +588,7 @@ def prefetch_changelogs(names, be=None):
     costs a third of a second for all of them."""
     _CHANGELOGS.clear()
     be = be or backend()
-    if be != "dnf" or not names:
+    if be not in ("dnf", "zypper") or not names:
         return
     fmt = "@@@%{=NAME}\n[* %{CHANGELOGTIME:day} %{CHANGELOGNAME}\n%{CHANGELOGTEXT}\n\n]"
     _, text = _run(["rpm", "-q", "--qf", fmt] + sorted(names), timeout=120)
@@ -598,7 +603,7 @@ def changelog_lines(name, old, be=None, limit=NOTES_MAX):
     """The changelog lines of the installed package newer than `old`: the
     entries above the one for the version that was installed before."""
     be = be or backend()
-    if be != "dnf":
+    if be not in ("dnf", "zypper"):
         import pkg_backend
         text = pkg_backend.changelog(name)
     elif name in _CHANGELOGS:
@@ -725,6 +730,9 @@ def build(run, be=None, usage=None, now=None, history=None, files=None, sources=
     if sources is None:
         sources = source_names(sys_names, be)
     stories = group_items(items, sources)
+    # Only the native pass can stage a snapshot. Later passes can fail or
+    # be cancelled without undoing that pass.
+    snapshot = next((it["snapshot"] for it in items if it.get("snapshot")), None)
     if files is None:
         files = package_files(sys_names, be)
         prefetch_changelogs(sys_names, be)
@@ -827,6 +835,8 @@ def build(run, be=None, usage=None, now=None, history=None, files=None, sources=
         "stories": out_stories,
         "after": None,
     }
+    if snapshot:
+        ed["snapshot"] = snapshot
     return recount(ed)
 
 
@@ -917,7 +927,11 @@ def after(ed, be=None, files=None, reboot=None, stale=None, started=None, usage=
     """The checks after a run: each a fact, the window decides the words."""
     be = be or ed.get("backend") or backend()
     now = now or time.time()
-    done = [s for s in ed["stories"] if s["status"] != "error"]
+    # The running system cannot tell us whether a service picked up an
+    # RPM in another root. The dashboard checks the current snapshot
+    # receipt instead: a saved reboot verdict would survive a rollback.
+    done = [s for s in ed["stories"] if s["status"] != "error"
+            and not (ed.get("snapshot") and s["id"].startswith("system/"))]
     names = [n for s in done if s["facts"]["kind"] in ("system", "") for n in s["packages"]]
     files = package_files(names, be) if files is None else files
     by_story = {s["id"]: [f for n in s["packages"] for f in files.get(n, [])] for s in done}
@@ -1335,7 +1349,7 @@ def log_run(entry):
         items.append({"key": repo + "/" + (it.get("id") or base or it.get("name") or ""),
                       "name": base if sys_row and base else (it.get("id") or it.get("name") or ""),
                       "base": base if sys_row else "", "label": it.get("name") or "",
-                      "repo": "system" if sys_row else repo,
+                      "repo": "system" if sys_row else repo, "snapshot": it.get("snapshot"),
                       "from": it.get("from") or "", "to": it.get("to") or "",
                       "status": it.get("status") or "", "error": it.get("reason") or "",
                       "bytes": 0, "t": {}})

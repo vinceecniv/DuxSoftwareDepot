@@ -424,7 +424,7 @@ FloatingWindow {
                 kind: "flatpak",
                 ref: pkg.name
             }] : [{
-                source: "fedora",
+                source: Backend.zypper ? "opensuse" : "fedora",
                 kind: "dnf",
                 ref: base
             }])
@@ -548,7 +548,7 @@ FloatingWindow {
                 return false;
             return SystemUpdateService.canIgnorePackage(rowPkg);
         }
-        showUpdateButton: rowPkg !== null && rowPkg.repo !== "firmware" && !win.engine.running && win.singleBusyKey === "" && (rowData.ignored !== true)
+        showUpdateButton: rowPkg !== null && (!rowIsRpm || Backend.nativeChanges) && rowPkg.repo !== "firmware" && !win.engine.running && win.singleBusyKey === "" && (rowData.ignored !== true)
         busy: {
             if (uninstallingId !== "" && rowPkg && uninstallingId === (rowIsRpm ? rowBase : rowPkg.name))
                 return true;
@@ -579,8 +579,9 @@ FloatingWindow {
         property string uninstallingId: ""
         readonly property var installedView: installedLoader.item
         readonly property bool rowRemovable: rowPkg !== null && ["1 · Applications", "2 · System packages", "6 · Held packages"].includes(rowData.category || "") && !win._isShellPkg(rowPkg)
-        showUninstall: rowRemovable && !win.engine.running && win.singleBusyKey === "" && (installedView === null || installedView.busyAction === "")
+        showUninstall: rowRemovable && (!rowIsRpm || Backend.nativeChanges) && !win.engine.running && win.singleBusyKey === "" && (installedView === null || installedView.busyAction === "")
         alsoRemoves: (rowIsRpm && installedView) ? (installedView.removalImpact[rowBase] || []) : []
+        removalPreviewWarning: rowIsRpm && installedView ? installedView.removalWarning(rowBase) : ""
 
         onUninstallRequested: win.uninstallFromUpdates(rowPkg)
 
@@ -614,6 +615,13 @@ FloatingWindow {
     // packages — the daemon finishes the transaction even when the shell
     // reloads mid-way (a plain pkexec child would be killed with the shell).
     function _daemonUpgradeOnly(rawNames) {
+        if (!Backend.nativeChanges)
+            return;
+        if (Backend.zypper) {
+            engine.start({systemNames: rawNames, flatpak: false, firmware: false,
+                appimage: false, plugins: false, brew: false, snap: false});
+            return;
+        }
         const wanted = new Set(rawNames);
         const ignored = (SettingsData.updaterIgnoredPackages || []).slice();
         for (const pkg of win.pendingUpdates) {
@@ -4124,11 +4132,14 @@ FloatingWindow {
     // its trailing check the stale list would re-offer Update All for a few
     // seconds — that window is suppressed.
     readonly property bool updateAllBusy: engine.running || engine.deferred
+    readonly property bool packageMutationBusy: singleBusyKey !== ""
+        || (installedLoader.item !== null && installedLoader.item.busyAction !== "")
+        || (installLoader.item !== null && (installLoader.item.busyAction !== "" || installLoader.item.appimageBusy !== ""))
     readonly property bool showUpdateAll: {
         if (updateAllBusy)
             return true;
         const settling = engine.phase !== "idle" && SystemUpdateService.isChecking;
-        return effectiveCount > 0 && !settling;
+        return effectiveCount > 0 && !settling && (!widgetRoot || widgetRoot.canRunUpdates !== false);
     }
 
     // ── Command palette ─────────────────────────────────────────────────────
@@ -4384,9 +4395,11 @@ FloatingWindow {
     // A firmware section whose every update waits for the power adapter has
     // nothing its button could install
     function sectionUpdatable(category) {
+        if (category === "2 · System packages")
+            return Backend.nativeChanges;
         if (category === "4 · Firmware")
             return ((firmware ? firmware.installable : []) || []).length > 0;
-        return ["1 · Applications", "2 · System packages", "3 · Runtimes & extensions", "5 · Snaps"].includes(category);
+        return ["1 · Applications", "3 · Runtimes & extensions", "5 · Snaps"].includes(category);
     }
 
     function sectionUpdate(category) {
@@ -4592,7 +4605,7 @@ FloatingWindow {
                             else if (SystemUpdateService.isChecking)
                                 countText = Tr.t("checking…");
                             else if (win.effectiveCount === 0)
-                                countText = Tr.t("up to date");
+                                countText = Backend.hasPendingSnapshot ? Tr.t("A restart is needed") : Tr.t("up to date");
                             else
                                 countText = (win.effectiveCount === 1 ? Tr.t("%1 update available") : Tr.t("%1 updates available")).arg(win.effectiveCount);
                             const checked = win.lastCheckedText();
@@ -4850,7 +4863,7 @@ FloatingWindow {
         // ── Unsupported OS warning (not a Fedora-based distro) ──────────────
         Rectangle {
             Layout.fillWidth: true
-            visible: win.osIncompatiblePretty !== ""
+            visible: !Backend.zypper && win.osIncompatiblePretty !== ""
             implicitHeight: osWarnRow.implicitHeight + Theme.spacingM * 2
             radius: Theme.cornerRadius
             color: Theme.withAlpha(Theme.warning, 0.14)
@@ -4880,10 +4893,11 @@ FloatingWindow {
             }
         }
 
-        // ── Experimental-backend notice (Atomic Fedora) ───────────────
+        // Dismissing the experimental notice must not hide a disabled backend.
         Rectangle {
             Layout.fillWidth: true
-            visible: Backend.atomic && win.experimentalDismissedVersion === ""
+            visible: Backend.systemInfo.mode === "unknown" || (Backend.zypper && !Backend.nativeChanges)
+                || ((Backend.ostree || Backend.zypper) && win.experimentalDismissedVersion === "")
             implicitHeight: aptNoticeRow.implicitHeight + Theme.spacingM * 2
             radius: Theme.cornerRadius
             color: Theme.withAlpha(Theme.secondary, 0.14)
@@ -4905,7 +4919,9 @@ FloatingWindow {
 
                 StyledText {
                     Layout.fillWidth: true
-                    text: Tr.t("%1 support is experimental — please report anything that misbehaves.").arg(Backend.systemRepoLabel)
+                    text: Backend.systemInfo.mode === "unknown" ? Tr.t("Cannot determine the system update mode. System package changes are disabled.")
+                        : Backend.zypper && !Backend.nativeChanges ? Tr.t("You can browse %1 packages, but this version cannot install, remove or update them.").arg(Backend.systemRepoLabel)
+                        : Tr.t("%1 support is experimental — please report anything that misbehaves.").arg(Backend.systemRepoLabel)
                     font.pixelSize: Theme.fontSizeSmall
                     color: Theme.surfaceText
                     wrapMode: Text.WordWrap
@@ -4934,6 +4950,7 @@ FloatingWindow {
                     iconSize: 16
                     iconColor: Theme.surfaceVariantText
                     tooltipText: Tr.t("Dismiss")
+                    visible: Backend.nativeChanges
                     onClicked: PluginService.savePluginData("dankSoftwareDepot", "experimentalDismissedVersion", win.pluginManifest.version || "dismissed")
                 }
             }
@@ -5004,7 +5021,7 @@ FloatingWindow {
                             }
 
                             Item {
-                                visible: Backend.installingRequirement === ""
+                                visible: Backend.canBootstrap && Backend.installingRequirement === ""
                                 implicitWidth: requirementInstallButton.width
                                 implicitHeight: requirementInstallButton.height
 
@@ -5041,6 +5058,7 @@ FloatingWindow {
                         // rather watch it happen in a terminal
                         Rectangle {
                             Layout.fillWidth: true
+                            visible: Backend.canBootstrap
                             implicitHeight: requirementHint.implicitHeight + Theme.spacingS * 2
                             radius: Theme.cornerRadius / 2
                             color: Theme.withAlpha(Theme.surfaceVariant, 0.6)
@@ -5430,7 +5448,14 @@ FloatingWindow {
 
                 StyledText {
                     Layout.fillWidth: true
-                    text: Tr.t("A computer restart is recommended to finish applying updates.")
+                    text: {
+                        if (!Backend.hasPendingSnapshot)
+                            return Tr.t("A computer restart is recommended to finish applying updates.");
+                        const changes = Backend.pendingSnapshot.changes || {};
+                        const names = Object.keys(changes);
+                        const rows = names.slice(0, 4).map(n => Backend.pendingLabel(n));
+                        return Backend.snapshotNotice + (rows.length ? "\n" + rows.join(" · ") + (names.length > rows.length ? " …" : "") : "");
+                    }
                     font.pixelSize: Theme.fontSizeMedium
                     color: Theme.surfaceText
                     wrapMode: Text.WordWrap
@@ -5442,6 +5467,7 @@ FloatingWindow {
 
                     DButton {
                         id: windowRebootButton
+                        enabled: win.widgetRoot !== null && !win.widgetRoot.rebootBlocked
                         buttonHeight: 32
                         iconName: "restart_alt"
                         iconSize: 15
@@ -5825,7 +5851,7 @@ FloatingWindow {
             readonly property int latest: offered ? win.widgetRoot.distroUpgrade.latest : 0
             readonly property int release: phase === "ready" ? upgrade.preparedTarget : ((phase === "downloading" || phase === "failed") && upgrade.plan ? upgrade.plan.releasever : latest)
             // Atomic Fedora rebases instead (rpm-ostree), which is not this
-            readonly property bool canUpgrade: !Backend.atomic && upgrade !== null && latest > 0
+            readonly property bool canUpgrade: Backend.nativeChanges && Backend.fedoraFamily && !Backend.ostree && upgrade !== null && latest > 0
             // Only an offer can be dismissed; a download under way or one
             // waiting for its restart is something to act on
             readonly property bool dismissable: phase === "idle" || phase === "planned"
@@ -5951,7 +5977,7 @@ FloatingWindow {
                         text: Tr.t("Learn more")
                         backgroundColor: distroBanner.canUpgrade ? Ui.buttonFill("tonal", false) : Theme.buttonBg
                         textColor: distroBanner.canUpgrade ? Ui.buttonInk("tonal") : Theme.buttonText
-                        onClicked: Qt.openUrlExternally(Backend.atomic ? "https://docs.fedoraproject.org/en-US/fedora-silverblue/updates-upgrades-rollbacks/" : "https://docs.fedoraproject.org/en-US/quick-docs/upgrading-fedora-offline/")
+                        onClicked: Qt.openUrlExternally(Backend.ostree ? "https://docs.fedoraproject.org/en-US/fedora-silverblue/updates-upgrades-rollbacks/" : "https://docs.fedoraproject.org/en-US/quick-docs/upgrading-fedora-offline/")
                     }
 
                     DActionButton {
@@ -6079,6 +6105,10 @@ FloatingWindow {
                 refreshSerial: win.softwareSerial
                 overlayParent: windowOverlayLayer
                 onSoftwareMutated: win.softwareSerial++
+                onRemovalFailed: message => {
+                    if (win.widgetRoot)
+                        win.widgetRoot.notify(Backend.systemRepoLabel, message);
+                }
                 onStagedChange: {
                     if (win.widgetRoot)
                         win.widgetRoot.noteStagedChange();
@@ -6645,7 +6675,7 @@ FloatingWindow {
                                     if (win.store.isHeld(modelData.pkg)) return false;
                                     return SystemUpdateService.canIgnorePackage(modelData.pkg);
                                 }
-                                showUpdateButton: modelData.pkg && modelData.pkg.repo !== "firmware" && win.singleBusyKey === "" && !win.engine.running && (modelData.ignored !== true)
+                                showUpdateButton: modelData.pkg && (Backend.nativeChanges || ["flatpak", "appimage"].includes(modelData.pkg.repo)) && modelData.pkg.repo !== "firmware" && win.singleBusyKey === "" && !win.engine.running && (modelData.ignored !== true)
                                 onUpdateRequested: win.runSingleUpdate(modelData)
                                 onHoldToggleRequested: win.setHold(modelData.pkg, modelData.ignored !== true)
                                 onDetailsRequested: win.openUpdateDetails(modelData, info)
@@ -6826,7 +6856,7 @@ FloatingWindow {
                                             return Tr.t("Check for updates");
                                         if (SystemUpdateService.hasError)
                                             return Tr.t("Check failed");
-                                        return Tr.t("Your system is up to date!");
+                                        return Backend.hasPendingSnapshot ? Tr.t("A restart is needed") : Tr.t("Your system is up to date!");
                                     }
                                     pixelSize: Theme.fontSizeLarge
                                     color: Theme.surfaceText
@@ -7302,10 +7332,11 @@ FloatingWindow {
                 // the row had left empty (#47)
                 Layout.preferredHeight: Math.max(windowUpdateAllButton.height, planRow.implicitHeight + Theme.spacingS * 2)
                 readonly property var plan: win.engine.previewPlan
-                // The dashboard says all of this in its own figures
-                visible: !win.engine.running && plan !== null && !win.runDashboardShown
+                // The dashboard shows the figures but not the reason a plan is missing.
+                readonly property bool warning: plan ? plan.removals > 0 : !!win.engine.previewWarning
+                visible: !win.engine.running && (plan ? !win.runDashboardShown : warning)
                 radius: Theme.cornerRadius
-                color: Theme.withAlpha(plan && plan.removals > 0 ? Theme.warning : Theme.surfaceVariantText, 0.08)
+                color: Theme.withAlpha(warning ? Theme.warning : Theme.surfaceVariantText, 0.08)
 
                 RowLayout {
                     id: planRow
@@ -7317,17 +7348,18 @@ FloatingWindow {
                     spacing: Theme.spacingS
 
                     DIcon {
-                        name: planStrip.plan && planStrip.plan.removals > 0 ? "warning" : "checklist"
+                        name: planStrip.warning ? "warning" : "checklist"
                         size: 16
-                        color: planStrip.plan && planStrip.plan.removals > 0 ? Theme.warning : Theme.surfaceVariantText
+                        color: planStrip.warning ? Theme.warning : Theme.surfaceVariantText
                     }
 
                     StyledText {
                         Layout.fillWidth: true
+                        textFormat: Text.PlainText
                         text: {
                             const plan = win.engine.previewPlan;
                             if (!plan)
-                                return "";
+                                return win.engine.previewWarning || "";
                             const parts = [Tr.t("%1 packages").arg(plan.total), win.engine.formatBytes(plan.downloadBytes)];
                             if (plan.diskDeltaBytes > 0)
                                 parts.push(Tr.t("+%1 on disk").arg(win.engine.formatBytes(plan.diskDeltaBytes)));

@@ -148,7 +148,7 @@ Item {
             id: entry.id,
             name: entry.name,
             iconPath: entry.icon || "",
-            sources: entry.sources || []
+            sources: (entry.sources || []).filter(Backend.canInstallSource)
         });
     }
 
@@ -460,15 +460,18 @@ Item {
             view.basket = view.basket.filter(app => !gone.has(listDialog.keyOf(app.source)));
             view._logList(done, true);
             view._logList(failed, false);
+            const active = done.filter(app => !listInstaller.outcomes[app.key].staged);
+            const hasStaged = active.length < done.length;
             view.lastInstallResult = [
-                done.length > 0 ? (done.length === 1 ? Tr.t("%1 installed ✓").arg(done[0].name) : Tr.t("%1 apps installed").arg(done.length)) + (staged ? " · " + Tr.t("takes effect after reboot") : "") : "",
+                active.length > 0 ? (active.length === 1 ? Tr.t("%1 installed ✓").arg(active[0].name) : Tr.t("%1 apps installed").arg(active.length)) : "",
+                hasStaged ? Tr.t("System packages") + " · " + Tr.t("A restart is needed") : "",
                 failed.length > 0 ? Tr.t("%1 failed").arg(failed.length) : ""
             ].filter(part => part !== "").join(" · ");
             installedProcess.running = true;
             appimageListProcess.running = true;
             if (done.length > 0) {
                 view.softwareMutated();
-                if (staged)
+                if (hasStaged)
                     view.stagedChange();
             }
             resultClearTimer.restart();
@@ -1420,6 +1423,8 @@ Item {
     }
 
     function install(source, itemName, itemIcon) {
+        if (!Backend.canInstallSource(source))
+            return;
         if (source.kind === "appimage") {
             if (source.repo)
                 installAppimage(["--install-github", source.repo, itemName], itemName);
@@ -1666,10 +1671,14 @@ Item {
         case "error":
             _helperError = event.message || "";
             break;
+        case "transaction":
+            installStep = 2;
+            installFraction = Math.max(installFraction, (event.percent || 0) / 100);
+            installProgress = Tr.t("Applying changes…");
+            break;
         case "done":
-            // rpm-ostree writes the next boot rather than this one, and says
-            // so. Claiming the package is ready would be a claim about a
-            // system that does not have it yet.
+            if (installProcess._source === "System")
+                Backend.noteNativeResult(event);
             _staged = event.staged === true;
             break;
         }
@@ -3481,7 +3490,8 @@ Item {
                     }
 
                     Rectangle {
-                        visible: resultRow.installed
+                        readonly property bool pendingInstall: (resultRow.app.sources || []).some(s => s.kind === "dnf" && (Backend.pendingChange(s.ref) || {}).action === "install")
+                        visible: resultRow.installed || pendingInstall
                         Layout.preferredWidth: installedChip.implicitWidth + 14
                         Layout.preferredHeight: 20
                         radius: 10
@@ -3490,7 +3500,7 @@ Item {
                         StyledText {
                             id: installedChip
                             anchors.centerIn: parent
-                            text: Tr.t("Installed")
+                            text: parent.pendingInstall ? Tr.t("takes effect after reboot") : Tr.t("Installed")
                             font.pixelSize: Theme.fontSizeSmall - 2
                             color: Theme.success
                         }
@@ -3521,7 +3531,7 @@ Item {
                         model: {
                             if (resultRow.installed)
                                 return [];
-                            const sources = resultRow.app.sources || [];
+                            const sources = (resultRow.app.sources || []).filter(Backend.canInstallSource);
                             return sources.length > 1 ? [null] : sources;
                         }
 

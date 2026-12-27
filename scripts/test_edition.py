@@ -116,6 +116,16 @@ with tempfile.TemporaryDirectory() as tmp:
     check(not edition.after_outdated({"after": {"at": 300}}, btime=200), "checks from this boot are kept")
     check(not edition.after_outdated({"after": None}, btime=200), "an edition without checks is left to the after step")
     check(not edition.after_outdated({"after": {"at": 100}, "replay": True}, btime=200), "a replay keeps its checks")
+    # The system pass is staged, but a Flatpak in the same run is live.
+    leap = {"ts": now, "items": [dict(items[2], snapshot="205"), dict(items[5], snapshot="205"), items[7]]}
+    for payload in (leap, edition.log_run(leap)):
+        staged = edition.build(payload, be="zypper", files=files, sources=sources, active=lambda units: units,
+                               notes=False, usage={}, history=[])
+        check(staged.get("snapshot") == "205", "the edition remembers which snapshot was staged, also from the log")
+        stale = {"system/niri": {"pids": [42]}, "flatpak/org.gimp.GIMP": {"pids": [43]}}
+        checks = edition.after(staged, files=files, stale=stale, started=lambda unit: now, usage={})["after"]["checks"]
+        check([(c["kind"], c.get("story")) for c in checks] == [("stale", "flatpak/org.gimp.GIMP")],
+              "only live changes get process and service restart checks: %r" % checks)
     edition.launchable = real_launchable
 
     # Only what the launcher lists can be "never opened": a Flatpak runtime,

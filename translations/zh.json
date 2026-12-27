@@ -321,6 +321,8 @@
     "Search new software (%1 repos + Flathub)…": "搜索新软件（%1 仓库 + Flathub）…",
     "Type to search %1 repos and Flathub": "输入以搜索 %1 仓库和 Flathub",
     "Report an issue": "报告问题",
+    "Cannot determine the system update mode. System package changes are disabled.": "无法确定系统更新模式。已禁用系统软件包更改。",
+    "You can browse %1 packages, but this version cannot install, remove or update them.": "可以浏览 %1 软件包，但此版本不支持安装、移除或更新这些软件包。",
     "%1 support is experimental — please report anything that misbehaves.": "%1 支持仍处于实验阶段 — 请报告任何异常。",
     "Supports %1 packages, Flatpak, AppImage, Snap, Homebrew, Dux plugins and firmware.": "支持 %1 软件包、Flatpak、AppImage、Snap、Homebrew、Dux 插件和固件。",
     "the package helper could not start": "软件包助手无法启动",

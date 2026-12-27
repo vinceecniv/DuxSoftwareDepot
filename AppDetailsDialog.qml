@@ -82,6 +82,7 @@ Item {
     // unprivileged plan comes back, and empty for anything that takes
     // nothing with it.
     property var alsoRemoves: []
+    property string removalPreviewWarning: ""
     // {userInstalled, requiredBy, requiredByCount} — why this package is here
     property var provenance: null
 
@@ -3177,7 +3178,7 @@ Item {
                         // Install buttons, one per source: Flathub (else the first
                         // source) is the filled one, the others tonal
                         Repeater {
-                            model: (dialog.showInstallButtons && !dialog.installedChipVisible) ? (dialog.appData.sources || []) : []
+                            model: (dialog.showInstallButtons && !dialog.installedChipVisible) ? (dialog.appData.sources || []).filter(Backend.canInstallSource) : []
 
                             delegate: Rectangle {
                                 id: instBtnRoot
@@ -3287,7 +3288,7 @@ Item {
             // ── What else goes (Containerized) ──────────────────────────────
             StyledRect {
                 Layout.fillWidth: true
-                visible: dialog.showUninstall && dialog.alsoRemoves.length > 0 && !dialog.busy
+                visible: dialog.showUninstall && (dialog.alsoRemoves.length > 0 || dialog.removalPreviewWarning !== "") && !dialog.busy
                 radius: Theme.cornerRadius
                 color: Theme.withAlpha(Theme.warning, 0.12)
                 implicitHeight: alsoRemovesCol.implicitHeight + Theme.spacingS * 2
@@ -3306,7 +3307,10 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
+                        textFormat: Text.PlainText
                         text: {
+                            if (dialog.removalPreviewWarning)
+                                return dialog.removalPreviewWarning;
                             const names = dialog.alsoRemoves;
                             const listed = names.slice(0, 4).join(", ");
                             const rest = names.length - 4;

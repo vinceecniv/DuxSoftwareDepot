@@ -321,6 +321,8 @@
     "Search new software (%1 repos + Flathub)…": "Nieuwe software zoeken (%1-repos + Flathub)…",
     "Type to search %1 repos and Flathub": "Typ om te zoeken in %1-repos en Flathub",
     "Report an issue": "Probleem melden",
+    "Cannot determine the system update mode. System package changes are disabled.": "Kan de bijwerkmethode van het systeem niet bepalen. Wijzigingen aan systeempakketten zijn uitgeschakeld.",
+    "You can browse %1 packages, but this version cannot install, remove or update them.": "Je kunt %1-pakketten bekijken, maar in deze versie kun je ze niet installeren, verwijderen of bijwerken.",
     "%1 support is experimental — please report anything that misbehaves.": "%1-ondersteuning is experimenteel — meld alles wat niet goed werkt.",
     "Supports %1 packages, Flatpak, AppImage, Snap, Homebrew, Dux plugins and firmware.": "Ondersteunt %1-pakketten, Flatpak, AppImage, Snap, Homebrew, Dux-plugins en firmware.",
     "the package helper could not start": "de pakket-helper kon niet starten",

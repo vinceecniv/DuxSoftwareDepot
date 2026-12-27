@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """System package-manager backend for the metadata layer.
 
-On Fedora the battle-tested dnf code paths in enrich.py stay in use; on
-apt systems (Debian/Ubuntu, python3-apt) enrich.py dispatches to this
-module instead. The functions mirror the shapes of their dnf
-counterparts so the callers need no per-backend logic.
+Fedora uses the dnf code paths in enrich.py. The apt, pacman and Zypper
+implementations here return the same shapes as their dnf counterparts.
 
 Also usable as a CLI (JSON on stdout), which is how the QML layer and
 the container tests call it:
@@ -12,6 +10,7 @@ the container tests call it:
     pkg_backend.py search <query>     [{name, homepage, summary}]
     pkg_backend.py info <name>        {descriptionHtml, download, installed, homepage}
     pkg_backend.py sizes <name>...    {"totalBytes": N, "sizes": {name: bytes}}
+    pkg_backend.py zypper-updates     cached native updates for the shell fallback
     pkg_backend.py dashboard          {"total": N, "recent": [{name, ts}]}
     pkg_backend.py holds              {name: reason}
     pkg_backend.py versions <name>    [{version, repo, installed}]
@@ -28,24 +27,95 @@ import re
 import subprocess
 import sys
 
+import zypper_backend
+
 _backend = None
 
 
+def _release():
+    for path in ("/etc/os-release", "/usr/lib/os-release"):
+        try:
+            with open(path) as f:
+                return {k: v.strip().strip("\"'").lower() for k, _, v in
+                        (line.partition("=") for line in f) if k in ("ID", "ID_LIKE", "VARIANT_ID", "VERSION_ID")}
+        except OSError:
+            continue
+    return {}
+
+
+def _family(ids):
+    if ids & {"suse", "opensuse"} or any(i.startswith("opensuse-") for i in ids):
+        return "zypper"
+    if ids & {"debian", "ubuntu"}:
+        return "apt"
+    if ids & {"arch", "manjaro"}:
+        return "pacman"
+    return "dnf"
+
+
+def _ids(release):
+    return set(release.get("ID_LIKE", "").split()) | {release.get("ID", "")}
+
+
 def detect():
-    """"apt" (Debian family), "pacman" (Arch family) or "dnf" (default)."""
+    """Package metadata family. OSTree systems still have an RPM database."""
     global _backend
     if _backend is None:
-        _backend = "dnf"
-        try:
-            with open("/etc/os-release") as f:
-                osr = f.read()
-            if re.search(r"^(ID|ID_LIKE)=.*?(debian|ubuntu)", osr, re.M | re.I):
-                _backend = "apt"
-            elif re.search(r"^(ID|ID_LIKE)=.*?(arch|manjaro)", osr, re.M | re.I):
-                _backend = "pacman"
-        except OSError:
-            pass
+        _backend = _family(_ids(_release()))
     return _backend
+
+
+def system_source(family):
+    # The existing UI protocol calls all native packages kind="dnf". The
+    # display source and the app-list family are separate from that token.
+    return "opensuse" if family == "zypper" else "fedora"
+
+
+def system_entry(entry):
+    # A Flatpak remote can have the same name as a distribution.
+    return entry.get("system", entry.get("source") == "fedora")
+
+
+def _zypp_mode(variant):
+    # As in Zypper's isTransactionalSystem, installing the tool alone is
+    # not enough. A read-only root without the tool is not a live system.
+    try:
+        if not os.statvfs("/").f_flag & os.ST_RDONLY:
+            return "unknown" if variant == "transactional" else "live"
+        fs = subprocess.run(["findmnt", "-n", "-o", "FSTYPE", "--target", "/"],
+                            capture_output=True, text=True, timeout=5, check=True)
+        tool = "/usr/sbin/transactional-update"
+        if fs.stdout.strip() == "btrfs" and os.path.isfile(tool) and os.access(tool, os.R_OK | os.X_OK):
+            return "transactional"
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return "unknown"
+
+
+def system_info():
+    """One startup probe for QML. Do not select a live helper while probing."""
+    release = _release()
+    ids = _ids(release)
+    family = _family(ids)
+    rhel = bool(ids & {"rhel", "centos"})
+    mode = "live"
+    if not release.get("ID"):
+        mode = "unknown"
+    elif family == "zypper":
+        mode = _zypp_mode(release.get("VARIANT_ID"))
+    elif family == "dnf" and os.path.exists("/run/ostree-booted"):
+        mode = "ostree"
+    info = {"backend": family, "mode": mode, "rhel": rhel,
+            "fedora": "fedora" in ids and not rhel}
+    if family == "zypper":
+        # Other SUSE products can have different update policies or use DNF.
+        tools = ["/usr/bin/zypper", "/usr/bin/rpm"]
+        if mode == "transactional":
+            tools.extend(["/usr/sbin/tukit", "/usr/sbin/btrfs", "/usr/bin/findmnt"])
+        info["zyppWrites"] = (release.get("ID") == "opensuse-leap" and release.get("VERSION_ID") == "16.1"
+                              and mode in ("live", "transactional")
+                              and all(os.path.isfile(p) and os.access(p, os.X_OK) for p in tools))
+    return info
 
 
 def _alpm():
@@ -88,6 +158,8 @@ def name_search(query):
     """Match packages by name — mirror of dnf_name_search."""
     if not re.match(r"^[\w.+-]+$", query):
         return []
+    if detect() == "zypper":
+        return zypper_backend.name_search(query)
     needle = query.lower()
     out = []
     try:
@@ -119,6 +191,8 @@ def name_search(query):
 
 def package_info(name):
     """Description and sizes — mirror of rpm_repoquery_info."""
+    if detect() == "zypper":
+        return zypper_backend.package_info(name)
     out = {}
     if detect() == "pacman":
         try:
@@ -167,6 +241,8 @@ def package_info(name):
 def update_sizes(names):
     """Exact candidate download sizes — the apt mirror of the repoquery
     branch in run_update_sizes."""
+    if detect() == "zypper":
+        return zypper_backend.update_sizes(names)
     total = 0
     sizes = {}
     try:
@@ -196,6 +272,11 @@ def dashboard():
     install time; the package's .list file mtime is the standard stand-in.
     libalpm records real install dates. The "foreign" count covers AUR
     (and other out-of-repo) packages on Arch."""
+    if detect() == "zypper":
+        rows = [line.split("\t") for line in installed_table().splitlines()]
+        recent = [{"name": r[0], "ts": int(r[3])} for r in rows if len(r) == 4 and r[3].isdigit()]
+        recent.sort(key=lambda r: r["ts"], reverse=True)
+        return {"total": len(rows), "recent": recent[:50], "foreign": 0}
     if detect() == "pacman":
         total = 0
         recent = []
@@ -238,6 +319,9 @@ def installed_table():
     name<TAB>version<TAB>size-bytes<TAB>installtime, sorted by name.
     dpkg reports Installed-Size in KiB and records no install time; the
     .list file mtime is the stand-in. libalpm has both natively."""
+    if detect() == "zypper":
+        fmt = "%{NAME}\t%{VERSION}-%{RELEASE}\t%{SIZE}\t%{INSTALLTIME}\n"
+        return "\n".join(sorted(_run_lines(["rpm", "-qa", "--qf", fmt])))
     if detect() == "pacman":
         rows = []
         try:
@@ -273,7 +357,9 @@ def installed_table():
 
 def holds():
     """{name: reason} — apt-mark holds and what `apt-get upgrade` keeps back,
-    or pacman.conf IgnorePkg entries."""
+    pacman.conf IgnorePkg entries or Zypper locks."""
+    if detect() == "zypper":
+        return zypper_backend.holds()
     if detect() == "pacman":
         out = {}
         try:
@@ -398,7 +484,7 @@ def available_versions(name):
     """All available versions, newest first — feeds "Previous versions".
     pacman repositories carry only the newest version, so the Arch answer
     is always empty (the UI shows its no-older-versions state)."""
-    if detect() == "pacman":
+    if detect() in ("pacman", "zypper"):
         return []
     out = []
     try:
@@ -628,6 +714,13 @@ def _read_maybe_gzip(path):
 def changelog(name):
     """Plain-text changelog of the installed package, "" when it ships none."""
     backend = detect()
+    if backend == "zypper" and zypper_backend.PACKAGE.fullmatch(name):
+        try:
+            res = subprocess.run(["rpm", "-q", "--changelog", "--", name], capture_output=True,
+                                 text=True, errors="replace", timeout=30, env={**os.environ, "LC_ALL": "C"})
+        except (OSError, subprocess.SubprocessError):
+            return ""
+        return "\n".join(re.split(r"\n(?=\* )", res.stdout.strip())[:CHANGELOG_ENTRIES]) if res.returncode == 0 else ""
     if backend == "apt":
         # Debian policy: /usr/share/doc/<pkg>/changelog.Debian.gz, with
         # changelog.gz for native packages
@@ -681,6 +774,9 @@ def _package_cache_bytes(path):
 def cleanup_scan():
     backend = detect()
     names, size = [], 0
+    if backend == "zypper":
+        # No cleanup offer without a supported action to back it.
+        return {"unneeded": {"count": 0, "bytes": 0, "names": []}, "cache": {"bytes": 0}}
     if backend == "apt":
         for line in _run_lines(["apt-get", "-s", "autoremove"]):
             if line.startswith("Remv "):
@@ -732,7 +828,14 @@ def provenance(name):
     backend = detect()
     user_installed = False
     required_by = []
-    if backend == "apt":
+    if backend == "zypper":
+        chosen = zypper_backend.user_installed()
+        if chosen is None or not zypper_backend.PACKAGE.fullmatch(name):
+            return None
+        user_installed = name in chosen
+        lines = _run_lines(["rpm", "-q", "--qf", "%{NAME}\n", "--whatrequires", name])
+        required_by = [p for p in lines if p != name and zypper_backend.PACKAGE.fullmatch(p)]
+    elif backend == "apt":
         out = _run_lines(["apt-mark", "showmanual", name])
         user_installed = any(line.strip() == name for line in out)
         for line in _run_lines(["apt-cache", "rdepends", "--installed", "--no-recommends",
@@ -782,6 +885,8 @@ def main():
     elif cmd == "sizes":
         total, sizes = update_sizes(args)
         json.dump({"totalBytes": total, "sizes": sizes}, sys.stdout)
+    elif cmd == "zypper-updates" and detect() == "zypper":
+        json.dump(zypper_backend.updates(), sys.stdout)
     elif cmd == "dashboard":
         json.dump(dashboard(), sys.stdout)
     elif cmd == "installed-table":
@@ -799,7 +904,7 @@ def main():
     elif cmd == "cleanup-scan":
         json.dump(cleanup_scan(), sys.stdout)
     elif cmd == "detect":
-        json.dump({"backend": detect()}, sys.stdout)
+        json.dump(system_info(), sys.stdout)
     else:
         print(__doc__, file=sys.stderr)
         return 2

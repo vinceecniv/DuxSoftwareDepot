@@ -66,6 +66,7 @@ selectable would stop being a card you can click.
 | `scripts/rpm_helper.py` | libdnf5 transactions with exact byte progress |
 | `scripts/dnf4_helper.py` | The same protocol on dnf 4, for RHEL and its rebuilds; `rpm_helper.py` hands over to it when libdnf5 will not import |
 | `scripts/ostree_helper.py` | rpm-ostree counterpart — atomic Fedora (layering, staged until reboot) |
+| `scripts/zypper_backend.py` · `scripts/zypper_helper.py` · `scripts/transactional_update.py` | Leap 16.1: shared Zypper queries and helper, with separate snapshot checks for transactional systems. See [the helper protocol](PROTOCOL.md#opensuse-leap-161). |
 | `scripts/apt_helper.py` · `scripts/pacman_helper.py` | python-apt and pyalpm counterparts (Arch: official repos, no AUR; `sysupgrade` for the full upgrade, `--via-sudo` to run only pacman through sudo) |
 | `scripts/aur_helper.py` · `scripts/aur_sudo.sh` | AUR without a terminal (opt-in): paru or yay with no tty and their menus answered, sudo replaced by polkit — or by sudo where it would not ask, with *Authorise with sudo* on |
 | `scripts/edition.py` | Editions: a run kept as stories grouped by source package, ranked by rules (advisory, launcher use, running services, version jump, routine git builds), with notes from AppStream, the changelog and the project (GitHub releases or commits), and the checks after the run (reboot, services, replaced programs still running, apps never opened). `list` is the archive, backfilled from the action log |
@@ -93,6 +94,7 @@ selectable would stop being a card you can click.
 Everything in CI runs on any distribution, with the network and the package
 managers stubbed: `check_translations.py` (the 15 catalogs against the QML),
 `test_dep11.py`, `test_gitnotes.py`, `test_plugin_notes.py`, `test_reconcile.py`, `test_ostree_helper.py`,
+`test_zypper_backend.py`, `test_zypper_helper.py`,
 `test_arch_news.py`, `test_brew_helper.py`, `test_snap_helper.py` (against a
 stand-in snapd on a unix socket), `test_pacman_helper.py`, `test_pacman_command.py`, `test_aur_helper.py`, `test_edition.py`,
 `test_flatpak_helper.py`, `test_fedora_upgrade.py`, `test_simulate.py`,

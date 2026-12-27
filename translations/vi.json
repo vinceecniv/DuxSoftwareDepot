@@ -321,6 +321,8 @@
     "Search new software (%1 repos + Flathub)…": "Tìm phần mềm mới (kho %1 + Flathub)…",
     "Type to search %1 repos and Flathub": "Nhập để tìm trong kho %1 và Flathub",
     "Report an issue": "Báo lỗi",
+    "Cannot determine the system update mode. System package changes are disabled.": "Không xác định được chế độ cập nhật hệ thống. Chức năng thay đổi các gói hệ thống đã bị tắt.",
+    "You can browse %1 packages, but this version cannot install, remove or update them.": "Bạn có thể duyệt các gói %1, nhưng phiên bản này không thể cài đặt, gỡ bỏ hoặc cập nhật chúng.",
     "%1 support is experimental — please report anything that misbehaves.": "Hỗ trợ %1 còn ở mức thử nghiệm — hãy báo lại nếu có gì sai sót.",
     "Supports %1 packages, Flatpak, AppImage, Snap, Homebrew, Dux plugins and firmware.": "Hỗ trợ gói %1, Flatpak, AppImage, Snap, Homebrew, tiện ích Dux và firmware.",
     "the package helper could not start": "không khởi động được trình trợ giúp gói",

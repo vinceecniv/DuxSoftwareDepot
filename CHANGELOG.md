@@ -3,7 +3,7 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
-## Unreleased
+## 2.9.1 — 2026-12-30
 
 - **AppImage updates use your GitHub login.** With `gh` logged in, checks
   no longer run out of GitHub's hourly limit. (#76, thanks @Dimariqe)

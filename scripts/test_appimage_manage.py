@@ -17,6 +17,7 @@ import shutil
 import struct
 import sys
 import tempfile
+import time
 
 HOME = tempfile.mkdtemp(prefix="dsd-test-manage-")
 os.environ.update(HOME=HOME, XDG_DATA_HOME=HOME + "/.local/share", XDG_CONFIG_HOME=HOME + "/.config",
@@ -148,6 +149,7 @@ def fake_download(url, dest, total_hint=0):
         f.write(files[url])
 
 
+real_http_json = appimage.http_json
 appimage.http_json = fake_json
 appimage.download = fake_download
 
@@ -285,6 +287,54 @@ releases["o/suite"] = releases["o/suite"][:1]
 appimage._invalidate_updates_cache()
 check("when nothing does, no update is offered",
       [u for u in run(appimage.run_check_updates)[0] if u["id"] == "my-thing"], [])
+
+print("When GitHub does not answer (#76)")
+gale = {v: image(ENTRY.replace("Vito", "Gale"), pad=v) for v in (1, 2)}
+publish("o/gale", "v1", {"Gale-1.0.AppImage": gale[1]}, "2026-11-01T00:00:00Z")
+run(appimage.install_from, put("Gale-1.0.AppImage", gale[1]), "Gale")
+run(appimage.run_set_repo, "gale", "o/gale")
+publish("o/gale", "v2", {"Gale-2.0.AppImage": gale[2]}, "2030-01-01T00:00:00Z")
+appimage._invalidate_updates_cache()
+
+
+def gale_updates():
+    return [u["latest"] for u in run(appimage.run_check_updates)[0] if u["id"] == "gale"]
+
+
+check("an update is found", gale_updates(), ["v2"])
+
+
+def limit_used_up(url, timeout=20):
+    raise OSError("HTTP Error 403: rate limit exceeded")
+
+
+appimage.http_json = limit_used_up
+os.utime(appimage.UPDATES_CACHE, (0, 0))
+check("it is still offered when the next check fails", gale_updates(), ["v2"])
+age = time.time() - os.stat(appimage.UPDATES_CACHE).st_mtime
+check("and the check is asked again within minutes", 24 * 60 < age < 26 * 60, True)
+appimage.http_json = fake_json
+
+print("The GitHub login goes to api.github.com only (#76)")
+sent = []
+
+
+class Answer(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+
+real_urlopen = appimage.urllib.request.urlopen
+appimage.urllib.request.urlopen = lambda req, timeout=0: sent.append(req.get_header("Authorization")) or Answer(b"{}")
+appimage.github_login._token = "gho_" + "a" * 36
+real_http_json("https://api.github.com/repos/o/vito/releases/latest")
+real_http_json("https://codeberg.org/api/v1/repos/o/vito/releases")
+appimage.urllib.request.urlopen = real_urlopen
+appimage.github_login._token = None
+check("sent with a question to GitHub's API, and nowhere else", sent, ["Bearer gho_" + "a" * 36, None])
 
 source_mod = appimage.appimage_source
 

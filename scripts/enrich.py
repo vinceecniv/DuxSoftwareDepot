@@ -30,6 +30,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 import appimage_folder
+import github_login
 import pkg_backend
 
 BACKEND = pkg_backend.detect()
@@ -1949,38 +1950,16 @@ def _load_daily_cache(path):
     return {"ts": 0, "data": {}}
 
 
-_GH_TOKEN = None
-
-
 def _github_token():
-    """The user's own GitHub login, when the gh tool has one (or GH_TOKEN /
-    GITHUB_TOKEN is set): with it GitHub answers 5000 questions an hour
-    instead of 60. Sent to api.github.com only, never anywhere else.
-    DSD_NO_GITHUB_LOGIN=1 leaves it out."""
-    global _GH_TOKEN
-    if _GH_TOKEN is not None:
-        return _GH_TOKEN
-    _GH_TOKEN = ""
-    if os.environ.get("DSD_NO_GITHUB_LOGIN"):
-        return _GH_TOKEN
-    tok = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
-    if not tok:
-        try:
-            out = subprocess.run(["gh", "auth", "token", "--hostname", "github.com"], capture_output=True, text=True, timeout=5)
-            if out.returncode == 0:
-                tok = out.stdout.strip()
-        except (OSError, subprocess.SubprocessError):
-            tok = ""
-    _GH_TOKEN = tok if re.match(r"^[A-Za-z0-9_]{20,255}$", tok or "") else ""
-    return _GH_TOKEN
+    """The user's own GitHub login, or "" (see github_login)."""
+    return github_login.token()
 
 
 def _http_json(url, payload=None, timeout=15):
     import urllib.request
     data = json.dumps(payload).encode() if payload is not None else None
     headers = {"User-Agent": "dankSoftwareDepot/0.1"}
-    if url.startswith("https://api.github.com/") and _github_token():
-        headers["Authorization"] = "Bearer " + _github_token()
+    headers.update(github_login.headers_for(url))
     if data is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers)

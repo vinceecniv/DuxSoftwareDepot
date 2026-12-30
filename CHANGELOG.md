@@ -3,6 +3,13 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## Unreleased
+
+- **AppImage updates use your GitHub login.** With `gh` logged in, checks
+  no longer run out of GitHub's hourly limit. (#76, thanks @Dimariqe)
+- **A failed update check keeps what it found.** Updates stay listed while
+  GitHub can't be reached, and the check retries sooner. (#76)
+
 ## 2.9.0 — 2026-12-27
 
 Now also for openSUSE Leap, and system updates on Bazzite and Bluefin.

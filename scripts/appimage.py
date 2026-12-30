@@ -56,6 +56,7 @@ import appimage_desktop
 import appimage_folder
 import appimage_source
 import appimage_squashfs
+import github_login
 from appimage_source import SourceProblem, release_link  # noqa: F401
 
 
@@ -147,7 +148,8 @@ def not_an_appimage(path, kind):
 
 
 def http_json(url, timeout=20):
-    req = urllib.request.Request(url, headers={**UA, "Accept": "application/vnd.github+json"})
+    headers = {**UA, "Accept": "application/vnd.github+json", **github_login.headers_for(url)}
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.load(resp)
 
@@ -1071,6 +1073,13 @@ def run_check_updates():
                 return
     except OSError:
         pass
+    # What the last check found, kept for an app this one cannot reach (#76)
+    try:
+        with open(UPDATES_CACHE) as f:
+            before = {u["id"]: u for u in json.load(f)}
+    except (OSError, ValueError, TypeError, KeyError):
+        before = {}
+    failed = False
     updates = []
     problems = {}
     records = load_records()
@@ -1088,6 +1097,10 @@ def run_check_updates():
             problems[record["id"]] = exc.code
             continue
         except Exception:
+            # Offline, or GitHub's limit is used up: not the same as no update
+            failed = True
+            if record["id"] in before:
+                updates.append(before[record["id"]])
             continue
         dirty = dirty or record.get("asset") != known_asset
         try:
@@ -1120,6 +1133,10 @@ def run_check_updates():
         os.makedirs(CACHE_DIR, exist_ok=True)
         with open(UPDATES_CACHE, "w") as f:
             json.dump(updates, f)
+        if failed:
+            # Asked again in 5 minutes rather than 30
+            stamp = time.time() - 25 * 60
+            os.utime(UPDATES_CACHE, (stamp, stamp))
         with open(PROBLEMS_CACHE, "w") as f:
             json.dump(problems, f)
     except OSError:

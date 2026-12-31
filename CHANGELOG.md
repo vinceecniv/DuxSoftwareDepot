@@ -3,6 +3,17 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
+## Unreleased
+
+- **Check again after a failed update.** The circle on the dashboard now
+  checks for updates after a run with failures too.
+- **New installs open on the dashboard.** It no longer waits for the first
+  update run.
+- **Clear reason when an update is skipped.** For example when it comes
+  from a different supplier, now in your own language.
+- **A failed check no longer looks up to date.** The dashboard's circle
+  shows that it failed, with the reason beside it.
+
 ## 2.9.1 — 2026-12-30
 
 - **AppImage updates use your GitHub login.** With `gh` logged in, checks

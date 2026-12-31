@@ -4696,14 +4696,14 @@ PluginComponent {
                                 anchors.centerIn: parent
                                 visible: !popoutLogoImage.visible
                                 scale: popoutPulse.breath
-                                name: (SystemUpdateService.isChecking || emptyStateArea.containsMouse) ? "refresh" : "task_alt"
+                                name: (SystemUpdateService.isChecking || emptyStateArea.containsMouse) ? "refresh" : SystemUpdateService.hasError ? "error" : "task_alt"
                                 size: 40
                                 color: {
                                     if (Theme.isLightMode)
                                         return "white";
                                     if (SystemUpdateService.isChecking || emptyStateArea.containsMouse)
                                         return Theme.primary;
-                                    return Theme.success;
+                                    return SystemUpdateService.hasError ? Ui.failColor : Theme.success;
                                 }
                             }
                         }
@@ -4715,10 +4715,12 @@ PluginComponent {
                                     return Tr.t("Checking for updates…");
                                 if (emptyStateArea.containsMouse)
                                     return Tr.t("Check for updates");
+                                if (SystemUpdateService.hasError)
+                                    return Tr.t("Check failed");
                                 return Backend.hasPendingSnapshot ? Tr.t("A restart is needed") : Tr.t("Your system is up to date!");
                             }
                             font.pixelSize: Theme.fontSizeMedium
-                            color: Theme.surfaceText
+                            color: SystemUpdateService.hasError && !SystemUpdateService.isChecking && !emptyStateArea.containsMouse ? Ui.failColor : Theme.surfaceText
                         }
 
                         StyledText {

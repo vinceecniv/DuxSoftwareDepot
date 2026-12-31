@@ -88,14 +88,27 @@ Item {
     }
     readonly property bool resting: !live && !reviewing && !settling && engine !== null && engine.phase === "idle" && pendingCount === 0
     readonly property bool checking: SystemUpdateService.isChecking === true
+    // At rest after a check that failed: nothing was found because nothing
+    // could be looked up, so "up to date" is not known
+    readonly property bool checkFailed: resting && !checking && SystemUpdateService.hasError === true
     // A check while nothing runs: the ring shows how far it is, as it does
     // for a run
     // Not over a run that has just finished: its outcome is what the band
     // is for then, and the check after a run is routine
     readonly property bool checkShown: checking && !live && engine !== null && engine.phase === "idle"
     // The ring is also a button: before a run it starts one, at rest it
-    // starts a check — what the overview's logo did
-    readonly property string ringAction: live || checking || reviewing ? "" : (pending ? "update" : (resting ? "check" : ""))
+    // starts a check — what the overview's logo did. A finished run that
+    // stays on screen offers the check too: one with failures stays until
+    // it is dismissed, and would otherwise hold the button back all along
+    readonly property bool finished: !live && !reviewing && engine !== null && engine.phase !== "idle"
+    readonly property string ringAction: live || checking || reviewing ? "" : (pending ? "update" : (resting || settling || finished ? "check" : ""))
+    function checkNow() {
+        // The finished run makes way, so the ring can show the check and
+        // then what it found
+        if (finished)
+            engine.dismiss();
+        SystemUpdateService.checkForUpdates();
+    }
     // Updates found, their reading not built yet: the seconds between a
     // check's answer and the preview of it. Neither the last run (that is
     // not what waits) nor the pending view (there is nothing to show yet)
@@ -952,7 +965,8 @@ Item {
             if (r.label === Tr.t("Automatic updates"))
                 parts.push(Tr.t("automatically: %1").arg(r.value.toLowerCase()));
         }
-        return parts.join(" · ");
+        // A new install: no run yet, and maybe no check planned
+        return parts.length ? parts.join(" · ") : Tr.t("Your system is up to date!");
     }
 
     // ── The band ─────────────────────────────────────────────────────────────
@@ -1451,7 +1465,7 @@ Item {
                             readonly property bool shown: dash.visible
                             // At rest the ring is quiet: the accent is for when
                             // there is something to do
-                            readonly property color arc: dash.resting && !dash.checkShown ? Theme.withAlpha(Theme.surfaceVariantText, 0.45) : (!dash.live && !dash.resting && dash.edition && dash.failedTotal > 0 ? Ui.failColor : Theme.primary)
+                            readonly property color arc: dash.checkFailed ? Ui.failColor : dash.resting && !dash.checkShown ? Theme.withAlpha(Theme.surfaceVariantText, 0.45) : (!dash.live && !dash.resting && dash.edition && dash.failedTotal > 0 ? Ui.failColor : Theme.primary)
                             // Ready to go: the empty ring breathes in the accent,
                             // and fills when the pointer is on it
                             property real glow: 0
@@ -1556,7 +1570,7 @@ Item {
                                 if (what === "update")
                                     dash.engine.start({});
                                 else if (what === "check")
-                                    SystemUpdateService.checkForUpdates();
+                                    dash.checkNow();
                             }
                         }
                         // Beside the ring, inside the card: below it, the next
@@ -1589,9 +1603,9 @@ Item {
                             anchors.centerIn: parent
                             anchors.verticalCenterOffset: -8
                             visible: dash.resting && !dash.checkShown && !(ringHover.hovered && dash.ringAction !== "")
-                            name: facts.snapshot ? "restart_alt" : "check"
+                            name: dash.checkFailed ? "error" : facts.snapshot ? "restart_alt" : "check"
                             size: 34
-                            color: facts.snapshot ? Theme.warning : Theme.surfaceVariantText
+                            color: dash.checkFailed ? Ui.failColor : facts.snapshot ? Theme.warning : Theme.surfaceVariantText
                         }
 
                         Column {
@@ -1609,7 +1623,7 @@ Item {
                             StyledText {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 topPadding: dash.resting && !dash.checkShown ? 34 : 0
-                                text: dash.live ? dash.estText : dash.checkShown ? Math.round((dash.host ? dash.host.checkFraction || 0 : 0) * 100) + "%" : dash.pending || dash.preparing ? (dash.pendingCount === 1 ? Tr.t("update") : Tr.t("updates")) : dash.resting ? (facts.snapshot ? Tr.t("restart") : Tr.t("up to date")) : (dash.edition && dash.failedTotal > 0 ? Tr.t("with failures") : Tr.t("updated"))
+                                text: dash.live ? dash.estText : dash.checkShown ? Math.round((dash.host ? dash.host.checkFraction || 0 : 0) * 100) + "%" : dash.pending || dash.preparing ? (dash.pendingCount === 1 ? Tr.t("update") : Tr.t("updates")) : dash.resting ? (dash.checkFailed ? Tr.t("failed") : facts.snapshot ? Tr.t("restart") : Tr.t("up to date")) : (dash.edition && dash.failedTotal > 0 ? Tr.t("with failures") : Tr.t("updated"))
                                 font.pixelSize: Theme.fontSizeSmall - 1
                                 color: Theme.surfaceVariantText
                             }
@@ -1650,6 +1664,19 @@ Item {
                             }
                         }
 
+                        // Why the check failed, in the tool's own words; they
+                        // can be long
+                        StyledText {
+                            Layout.fillWidth: true
+                            visible: dash.checkFailed && text !== ""
+                            text: (SystemUpdateService.errorMessage || "").trim()
+                            font.pixelSize: Theme.fontSizeSmall
+                            color: Ui.failColor
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 3
+                            elide: Text.ElideRight
+                        }
+
                         // Nothing to install, but the last run's failures
                         // still on their old version: a lagging mirror
                         RowLayout {
@@ -1682,8 +1709,9 @@ Item {
 
                         GridLayout {
                             Layout.fillWidth: true
-                            // Its tiles would tell of the last run
-                            visible: !dash.preparing
+                            // Its tiles would tell of the last run; at rest on
+                            // a new install there has not been one
+                            visible: !dash.preparing && !(dash.resting && !dash.edition)
                             columns: grid.wide ? 4 : 2
                             columnSpacing: Theme.spacingS
                             rowSpacing: Theme.spacingS

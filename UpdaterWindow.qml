@@ -250,7 +250,8 @@ FloatingWindow {
     //
     // With the setting on (the default) it is also what the tab opens on:
     // the updates that are ready, read the way a run is, with Update All
-    // beneath it; or, when there are none, the last run. The list button
+    // beneath it; or, when there are none, the system at rest with the last
+    // run, if there has been one. The list button
     // and closing it show the list until the next run. With the setting off
     // the tab is the list and overview it always was, and the dashboard
     // opens only when asked for.
@@ -274,7 +275,7 @@ FloatingWindow {
     }
     property bool runDashboardClosed: false
     readonly property bool runDashboardDefault: !(win.widgetRoot && win.widgetRoot.pluginData && win.widgetRoot.pluginData.dashboardView === false)
-    readonly property bool runDashboardByDefault: runDashboardDefault && (lastUpdateUnix > 0 || effectiveCount > 0) && !runDashboardClosed
+    readonly property bool runDashboardByDefault: runDashboardDefault && !runDashboardClosed
     readonly property bool runDashboardShown: currentTab === 0 && (runDashboardOpen || runDashboardByDefault)
 
     function closeRunDashboard() {

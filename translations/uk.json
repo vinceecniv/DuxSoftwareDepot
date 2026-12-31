@@ -1078,5 +1078,8 @@
     "Search in this list…": "Пошук у цьому списку…",
     "Selected": "Вибрані",
     "Nothing selected yet": "Поки нічого не вибрано",
-    "All releases": "Усі випуски"
+    "All releases": "Усі випуски",
+    "This update comes from a different supplier (%1) than the installed version (%2). dnf does not switch by itself.": "Це оновлення від іншого постачальника (%1), ніж встановлена версія (%2). dnf не перемикається сам.",
+    "Another package holds this update back.": "Інший пакунок утримує це оновлення.",
+    "The software sources do not have this version yet. Try again later.": "У джерелах програм цієї версії ще немає. Спробуйте пізніше."
 }

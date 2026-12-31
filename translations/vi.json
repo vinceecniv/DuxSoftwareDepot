@@ -1078,5 +1078,8 @@
     "Search in this list…": "Tìm trong danh sách này…",
     "Selected": "Đã chọn",
     "Nothing selected yet": "Chưa chọn gì",
-    "All releases": "Tất cả bản phát hành"
+    "All releases": "Tất cả bản phát hành",
+    "This update comes from a different supplier (%1) than the installed version (%2). dnf does not switch by itself.": "Bản cập nhật này đến từ nhà cung cấp khác (%1) với phiên bản đã cài (%2). dnf không tự chuyển đổi.",
+    "Another package holds this update back.": "Một gói khác đang giữ lại bản cập nhật này.",
+    "The software sources do not have this version yet. Try again later.": "Các nguồn phần mềm chưa có phiên bản này. Hãy thử lại sau."
 }

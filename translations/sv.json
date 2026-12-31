@@ -1078,5 +1078,8 @@
     "Search in this list…": "Sök i den här listan…",
     "Selected": "Valda",
     "Nothing selected yet": "Inget valt än",
-    "All releases": "Alla utgåvor"
+    "All releases": "Alla utgåvor",
+    "This update comes from a different supplier (%1) than the installed version (%2). dnf does not switch by itself.": "Uppdateringen kommer från en annan leverantör (%1) än den installerade versionen (%2). dnf byter inte av sig självt.",
+    "Another package holds this update back.": "Ett annat paket håller tillbaka uppdateringen.",
+    "The software sources do not have this version yet. Try again later.": "Programkällorna har inte den här versionen ännu. Försök igen senare."
 }

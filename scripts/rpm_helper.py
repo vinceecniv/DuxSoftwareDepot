@@ -34,6 +34,7 @@ This event protocol is deliberately package-manager-agnostic: an apt or
 pacman helper implementing the same events would slot into the same UI.
 """
 import json
+import shlex
 import sys
 import time
 
@@ -365,6 +366,75 @@ def _offered(base, names):
     return lines
 
 
+def _vendor_held(names):
+    """{name: (installed vendor, new vendor)} for the packages dnf leaves alone
+    only because their update comes from another vendor.
+
+    dnf5 refuses such a switch by default and calls the result a success; its
+    logs do not mention it, and the list libdnf5 keeps of what it skipped
+    comes through the Python bindings as an opaque pointer. So ask the solver:
+    the same upgrade, resolved once more with the switch allowed. Nothing is
+    downloaded or installed, and it reads the metadata the run just loaded.
+    """
+    held = {}
+    try:
+        base = libdnf5.base.Base()
+        base.load_config()
+        config = base.get_config()
+        # Older libdnf5 has no such option, and does not hold anything back
+        if not hasattr(config, "get_allow_vendor_change_option"):
+            return held
+        option = config.get_allow_vendor_change_option()
+        if option.get_value():
+            return held
+        option.set(True)
+        config.get_cacheonly_option().set("all")
+        base.setup()
+        sack = base.get_repo_sack()
+        sack.create_repos_from_system_configuration()
+        if hasattr(sack, "load_repos"):
+            sack.load_repos()
+        else:
+            sack.update_and_load_enabled_repos(True)
+        goal = libdnf5.base.Goal(base)
+        for name in names:
+            goal.add_upgrade(name)
+        transaction = goal.resolve()
+        if transaction.get_problems() != libdnf5.base.GoalProblem_NO_PROBLEM:
+            return held
+        for tp in transaction.get_transaction_packages():
+            pkg = tp.get_package()
+            name = pkg.get_name()
+            if name not in names or _action_string(tp) != "Upgrade":
+                continue
+            installed = libdnf5.rpm.PackageQuery(base)
+            installed.filter_name([name])
+            installed.filter_installed()
+            have = {p.get_vendor() for p in installed}
+            if have and pkg.get_vendor() not in have:
+                held[name] = (sorted(have)[0], pkg.get_vendor())
+    except Exception as exc:
+        print("could not look for vendor changes: %s" % exc, file=sys.stderr)
+    return held
+
+
+def explain_skipped(names, logs):
+    """Say per package why an upgrade that was asked for is not happening:
+    an `op-skipped` event each, which the app words in the user's language."""
+    held = _vendor_held(names)
+    for name in names:
+        if name in held:
+            old, new = held[name]
+            print("%s: installed from vendor \"%s\", the update is from \"%s\". To switch:\n"
+                  "  sudo dnf upgrade --allow-vendor-change-to=%s %s"
+                  % (name, old, new, shlex.quote(new), shlex.quote(name)), file=sys.stderr)
+            emit({"event": "op-skipped", "name": name, "reason": "vendor", "from": old, "to": new})
+        else:
+            blocked = any(name in line for line in logs)
+            emit({"event": "op-skipped", "name": name, "reason": "conflict" if blocked else "no-newer"})
+    return held
+
+
 def expire_repos(base):
     """`dnf5 --refresh`, done the way dnf5 does it.
 
@@ -504,6 +574,8 @@ def run(action, specs, dry_run=False, coprs=()):
         logs = [line for line in transaction.get_resolve_logs_as_strings() if line.strip()]
         if specs and logs:
             print("\n".join(logs), file=sys.stderr)
+            if action == "upgrade" and not dry_run:
+                explain_skipped([spec.partition("=")[0] for spec in specs], logs)
             emit({"event": "error",
                   "message": "a dependency conflict is holding back: "
                              + ", ".join(spec.partition("=")[0] for spec in specs)})
@@ -517,10 +589,17 @@ def run(action, specs, dry_run=False, coprs=()):
             # On 2 December a run of sixteen installed the shell alone that
             # way, the other fourteen "not updated — try again" with nothing
             # behind it. Say what the repositories offered, per package.
-            print("\n".join(_offered(base, [spec.partition("=")[0] for spec in specs])), file=sys.stderr)
+            #
+            # Unless they do have one, from another vendor: that is no mirror
+            # lagging, and trying again later never helps (31 December).
+            names = [spec.partition("=")[0] for spec in specs]
+            print("\n".join(_offered(base, names)), file=sys.stderr)
+            held = explain_skipped(names, [])
+            rest = [name for name in names if name not in held]
             emit({"event": "error",
                   "message": "the repositories offered no newer build just now (a mirror may not have caught up yet): "
-                             + ", ".join(spec.partition("=")[0] for spec in specs)})
+                             + ", ".join(rest) if rest else
+                             "the update comes from another vendor: " + ", ".join(names)})
         emit({"event": "done", "ok": True, "failed": [], "nothingToDo": True})
         return 0
     # A package the caller asked to upgrade that is not in the resolved
@@ -532,6 +611,9 @@ def run(action, specs, dry_run=False, coprs=()):
         planned = {o["name"] for o in ops}
         missing = [spec for spec in specs if spec.partition("=")[0] not in planned]
         if missing:
+            if not dry_run:
+                explain_skipped([spec.partition("=")[0] for spec in missing],
+                                transaction.get_resolve_logs_as_strings())
             emit({"event": "error",
                   "message": "the repositories offer no newer build of: " + ", ".join(missing)})
     emit({"event": "plan", "ops": ops, "totalDownloadBytes": total_download,

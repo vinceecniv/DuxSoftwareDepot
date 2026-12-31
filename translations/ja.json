@@ -1078,5 +1078,8 @@
     "Search in this list…": "このリストを検索…",
     "Selected": "選択済み",
     "Nothing selected yet": "まだ何も選択されていません",
-    "All releases": "すべてのリリース"
+    "All releases": "すべてのリリース",
+    "This update comes from a different supplier (%1) than the installed version (%2). dnf does not switch by itself.": "この更新の提供元（%1）は、インストール済みバージョンの提供元（%2）と異なります。dnf は自動では切り替えません。",
+    "Another package holds this update back.": "別のパッケージがこの更新を妨げています。",
+    "The software sources do not have this version yet. Try again later.": "ソフトウェアソースにこのバージョンはまだありません。後でもう一度お試しください。"
 }

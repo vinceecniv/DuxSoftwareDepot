@@ -92,6 +92,7 @@ ignored by consumers (forward compatibility).
 | `op-error` | `name`, `phase`, `message` | The package failed this phase |
 | `script` | `name` | A scriptlet/hook of that package is running |
 | `warning` | `message` | Non-fatal problem worth surfacing in logs |
+| `op-skipped` | `name`, `reason`, `from`?, `to`? | The resolver left a requested upgrade alone. `reason`: `vendor` (the update is from another vendor: `from` installed, `to` offered), `conflict` or `no-newer` |
 | `error` | `message` | Fatal problem (resolution, transaction). Followed by `done` |
 | `done` | `ok`, `failed: [spec]`, `nothingToDo`?, `staged`?, `pending`?, `needsReboot`?, `previewUnavailable`? | Always the final event. `staged: true` means the change takes effect on the next boot. `needsReboot` alone means a live change needs a restart. |
 

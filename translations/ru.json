@@ -1078,5 +1078,8 @@
     "Search in this list…": "Поиск в этом списке…",
     "Selected": "Выбранные",
     "Nothing selected yet": "Пока ничего не выбрано",
-    "All releases": "Все выпуски"
+    "All releases": "Все выпуски",
+    "This update comes from a different supplier (%1) than the installed version (%2). dnf does not switch by itself.": "Это обновление от другого поставщика (%1), чем установленная версия (%2). dnf не переключается сам.",
+    "Another package holds this update back.": "Другой пакет удерживает это обновление.",
+    "The software sources do not have this version yet. Try again later.": "В источниках ПО этой версии пока нет. Попробуйте позже."
 }

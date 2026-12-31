@@ -1650,6 +1650,19 @@ Item {
     // final pass stays on the daemon — that transaction must survive the
     // shell reload it triggers.
     property string _helperError: ""
+    // Package -> why the resolver left it alone, already in words
+    property var _helperSkipped: ({})
+    function _skipReason(event) {
+        switch (event.reason) {
+        case "vendor":
+            return Tr.t("This update comes from a different supplier (%1) than the installed version (%2). dnf does not switch by itself.").arg(event.to || "?").arg(event.from || "?");
+        case "conflict":
+            return Tr.t("Another package holds this update back.");
+        case "no-newer":
+            return Tr.t("The software sources do not have this version yet. Try again later.");
+        }
+        return "";
+    }
     property real _helperPlanBytes: 0
     property real _helperTransferred: 0
     // Verbatim helper output kept for the "what really went wrong" view: the
@@ -1753,6 +1766,7 @@ Item {
         _dnfStageX = 0;
         _dnfStageY = 0;
         _helperError = "";
+        _helperSkipped = {};
         _helperStderr = "";
         _helperExitNote = "";
         _helperSawPlan = false;
@@ -1944,6 +1958,10 @@ Item {
             Backend.noteNativeResult(event);
             if (event.nothingToDo === true || (Backend.zypper && event.ok))
                 _helperSawPlan = true;
+            break;
+        }
+        case "op-skipped": {
+            _helperSkipped[event.name] = _skipReason(event);
             break;
         }
         case "error": {
@@ -2619,7 +2637,7 @@ Item {
                 // an earlier pass. It is offered as what the update service
                 // last said, which is what the details panel is for, and it
                 // beats the nothing that was there before.
-                _setError(map[base], _helperError || Tr.t("the package was not updated — try again"), rawDetail);
+                _setError(map[base], (_daemonKind !== "shell" && _helperSkipped[base]) || _helperError || Tr.t("the package was not updated — try again"), rawDetail);
             }
         }
         _daemonPassDone(okCount, failCount);

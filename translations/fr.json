@@ -1078,5 +1078,8 @@
     "Search in this list…": "Rechercher dans cette liste…",
     "Selected": "Sélectionnées",
     "Nothing selected yet": "Rien de sélectionné pour l'instant",
-    "All releases": "Toutes les versions"
+    "All releases": "Toutes les versions",
+    "This update comes from a different supplier (%1) than the installed version (%2). dnf does not switch by itself.": "Cette mise à jour provient d’un autre fournisseur (%1) que la version installée (%2). dnf n’en change pas de lui-même.",
+    "Another package holds this update back.": "Un autre paquet bloque cette mise à jour.",
+    "The software sources do not have this version yet. Try again later.": "Les sources de logiciels n’ont pas encore cette version. Réessayez plus tard."
 }

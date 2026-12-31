@@ -1078,5 +1078,8 @@
     "Search in this list…": "Keresés ebben a listában…",
     "Selected": "Kiválasztva",
     "Nothing selected yet": "Még nincs semmi kiválasztva",
-    "All releases": "Összes kiadás"
+    "All releases": "Összes kiadás",
+    "This update comes from a different supplier (%1) than the installed version (%2). dnf does not switch by itself.": "Ez a frissítés más szállítótól származik (%1), mint a telepített verzió (%2). A dnf magától nem vált.",
+    "Another package holds this update back.": "Egy másik csomag visszatartja ezt a frissítést.",
+    "The software sources do not have this version yet. Try again later.": "A szoftverforrásokban még nincs meg ez a verzió. Próbálja újra később."
 }

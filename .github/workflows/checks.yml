@@ -33,6 +33,9 @@ jobs:
       - name: DEP-11 and apt/pacman changelog paths
         run: python3 scripts/test_dep11.py
 
+      - name: Why dnf left an upgrade alone
+        run: python3 scripts/test_rpm_skipped.py
+
       - name: Upstream notes for packages built from git
         run: python3 scripts/test_gitnotes.py
 

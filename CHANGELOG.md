@@ -3,7 +3,7 @@
 Release notes per version. The section for the latest version is shown
 in-app when the plugin offers its own update.
 
-## Unreleased
+## 2.9.2 — 2026-12-31
 
 - **Check again after a failed update.** The circle on the dashboard now
   checks for updates after a run with failures too.
